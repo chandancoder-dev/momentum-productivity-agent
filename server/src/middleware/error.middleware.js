@@ -1,0 +1,34 @@
+export function notFoundHandler(req, res) {
+  res.status(404).json({
+    error: {
+      code: 'NOT_FOUND',
+      message: `Route not found: ${req.method} ${req.originalUrl}`,
+    },
+  });
+}
+
+// Express identifies error-handling middleware by its 4-parameter signature.
+export function errorHandler(err, _req, res, _next) {
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Request body must be valid JSON.',
+      },
+    });
+  }
+
+  const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+  const code = typeof err?.code === 'string' ? err.code : 'INTERNAL_ERROR';
+  const message =
+    statusCode < 500 || err?.name === 'AppError'
+      ? err.message
+      : 'An unexpected server error occurred.';
+
+  return res.status(statusCode).json({
+    error: {
+      code,
+      message,
+    },
+  });
+}

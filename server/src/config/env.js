@@ -2,8 +2,15 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+const parsedTimeout = Number(process.env.SARVAM_TIMEOUT_MS);
+
 export const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  sarvamApiKey: process.env.SARVAM_API_KEY?.trim() || '',
+  sarvamModelId: process.env.SARVAM_MODEL_ID?.trim() || 'sarvam-105b',
+  sarvamEndpoint: 'https://api.sarvam.ai/v2/chat/completions',
+  sarvamTimeoutMs:
+    Number.isFinite(parsedTimeout) && parsedTimeout >= 5000 ? parsedTimeout : 60000,
 };

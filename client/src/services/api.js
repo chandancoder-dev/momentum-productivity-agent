@@ -4,6 +4,15 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
 ).replace(/\/$/, '');
 
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = 'API_ERROR' } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 /**
  * Performs a JSON request against the Momentum backend API.
  */
@@ -31,11 +40,42 @@ export async function apiRequest(path, options = {}) {
       signal: controller.signal,
     });
 
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} ${response.statusText}`);
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
     }
 
-    return await response.json();
+    if (!response.ok) {
+      const serverMessage = data?.error?.message;
+      const serverCode = data?.error?.code || 'HTTP_ERROR';
+      throw new ApiError(
+        serverMessage || `Request failed (${response.status} ${response.statusText})`,
+        {
+          status: response.status,
+          code: serverCode,
+        },
+      );
+    }
+
+    if (data === null) {
+      throw new ApiError('The server returned an invalid JSON response.', {
+        status: response.status,
+        code: 'INVALID_RESPONSE',
+      });
+    }
+
+    return data;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error?.name === 'AbortError' && !externalSignal?.aborted) {
+      throw new ApiError('The request timed out. Please try again.', {
+        status: 504,
+        code: 'REQUEST_TIMEOUT',
+      });
+    }
+    throw error;
   } finally {
     clearTimeout(timeoutId);
     if (externalSignal) {
@@ -49,4 +89,25 @@ export async function apiRequest(path, options = {}) {
  */
 export function checkBackendHealth(options) {
   return apiRequest('/api/health', options);
+}
+
+/**
+ * Submits a natural-language goal to Sarvam 105B via the Express backend.
+ */
+export function generateAgentPlan({ goal, deadline, dailyAvailableMinutes }, options = {}) {
+  const payload = { goal };
+  if (deadline) payload.deadline = deadline;
+  if (dailyAvailableMinutes) {
+    payload.dailyAvailableMinutes = Number(dailyAvailableMinutes);
+  }
+
+  return apiRequest('/api/agent/plan', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+    timeoutMs: 65000,
+    ...options,
+  });
 }

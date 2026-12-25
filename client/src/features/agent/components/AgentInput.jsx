@@ -8,7 +8,7 @@ import {
   StopIcon,
 } from '../../../components/Icons.jsx';
 
-export function AgentInput({ value, onChange, onSubmit, voice }) {
+export function AgentInput({ value, onChange, onSubmit, voice, isLoading = false }) {
   const {
     status,
     formattedDuration,
@@ -25,13 +25,20 @@ export function AgentInput({ value, onChange, onSubmit, voice }) {
   const isError = status === 'error';
 
   const handleKeyDown = (event) => {
-    if (event.key === 'Enter' && !event.shiftKey && !isRecording && !isProcessing) {
+    if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !isRecording &&
+      !isProcessing &&
+      !isLoading
+    ) {
       event.preventDefault();
       onSubmit();
     }
   };
 
   const handleMicClick = () => {
+    if (isLoading) return;
     if (isRecording) {
       stopRecording();
     } else if (!isProcessing) {
@@ -43,7 +50,7 @@ export function AgentInput({ value, onChange, onSubmit, voice }) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isRecording && !isProcessing) {
+        if (!isRecording && !isProcessing && !isLoading) {
           onSubmit();
         }
       }}
@@ -134,7 +141,7 @@ export function AgentInput({ value, onChange, onSubmit, voice }) {
         <textarea
           rows={1}
           value={value}
-          disabled={isRecording || isProcessing}
+          disabled={isRecording || isProcessing || isLoading}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={
@@ -142,7 +149,9 @@ export function AgentInput({ value, onChange, onSubmit, voice }) {
               ? 'Recording voice input...'
               : isProcessing
                 ? 'Processing audio...'
-                : 'Message or speak to Momentum...'
+                : isLoading
+                  ? 'Generating your plan...'
+                  : 'Enter a goal to plan with Sarvam 105B...'
           }
           aria-label="Message Momentum Agent"
           className="max-h-28 min-h-[36px] flex-1 resize-none bg-transparent px-1.5 py-1.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none disabled:opacity-60"
@@ -153,7 +162,7 @@ export function AgentInput({ value, onChange, onSubmit, voice }) {
           <button
             type="button"
             onClick={handleMicClick}
-            disabled={isProcessing}
+            disabled={isProcessing || isLoading}
             title={
               isRecording
                 ? 'Stop recording'
@@ -188,17 +197,21 @@ export function AgentInput({ value, onChange, onSubmit, voice }) {
 
           <button
             type="submit"
-            disabled={!value.trim() || isRecording || isProcessing}
-            aria-label="Send message"
+            disabled={!value.trim() || isRecording || isProcessing || isLoading}
+            aria-label={isLoading ? 'Generating plan' : 'Generate plan'}
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <SendIcon className="h-4 w-4" />
+            {isLoading ? (
+              <LoaderIcon className="h-4 w-4 animate-spin" />
+            ) : (
+              <SendIcon className="h-4 w-4" />
+            )}
           </button>
         </div>
       </div>
 
       <p className="px-1 text-[11px] text-ink-muted">
-        Multilingual voice input · Live Sarvam Saaras V4 transcription connects next milestone.
+        Powered by Sarvam 105B · Voice transcription connects in the next milestone.
       </p>
     </form>
   );
