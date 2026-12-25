@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloseIcon, SparklesIcon } from '../../../components/Icons.jsx';
+import { useVoiceInput } from '../../../hooks/useVoiceInput.js';
 import {
   INITIAL_AGENT_MESSAGES,
   SUGGESTED_PROMPTS,
@@ -14,11 +15,20 @@ export function AgentPanel({ isOpen, onClose }) {
   const [noticeCount, setNoticeCount] = useState(0);
   const endRef = useRef(null);
 
+  const handleTranscriptReady = useCallback((transcript) => {
+    setDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+  }, []);
+
+  const voice = useVoiceInput({ onTranscriptReady: handleTranscriptReady });
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
 
   const handleSelectPrompt = (prompt) => {
+    if (voice.status === 'ready' || voice.status === 'error') {
+      voice.resetVoiceState();
+    }
     setDraft(prompt);
   };
 
@@ -51,20 +61,9 @@ export function AgentPanel({ isOpen, onClose }) {
     setMessages((prev) => [...prev, userMessage, noticeMessage]);
     setNoticeCount((c) => c + 1);
     setDraft('');
-  };
-
-  const handleMicNotice = () => {
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `mic-${Date.now()}`,
-        role: 'system',
-        isSample: false,
-        timestamp: 'Just now',
-        content:
-          'Voice input is reserved for the upcoming Sarvam AI speech integration milestone.',
-      },
-    ]);
+    if (voice.status === 'ready') {
+      voice.resetVoiceState();
+    }
   };
 
   return (
@@ -134,7 +133,7 @@ export function AgentPanel({ isOpen, onClose }) {
             value={draft}
             onChange={setDraft}
             onSubmit={handleSubmit}
-            onMicNotice={handleMicNotice}
+            voice={voice}
           />
         </div>
       </aside>
