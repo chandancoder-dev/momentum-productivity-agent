@@ -1,3 +1,5 @@
+import { env } from '../config/env.js';
+
 export function notFoundHandler(req, res) {
   res.status(404).json({
     error: {
@@ -9,6 +11,14 @@ export function notFoundHandler(req, res) {
 
 // Express identifies error-handling middleware by its 4-parameter signature.
 export function errorHandler(err, _req, res, _next) {
+  if (env.nodeEnv === 'development') {
+    console.error('[api] request failed', {
+      name: typeof err?.name === 'string' ? err.name : 'Error',
+      code: typeof err?.code === 'string' ? err.code : 'INTERNAL_ERROR',
+      statusCode: Number.isInteger(err?.statusCode) ? err.statusCode : 500,
+      ...(err?.audioDiagnostics ? { audioDiagnostics: err.audioDiagnostics } : {}),
+    });
+  }
   if (err?.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({
       error: {

@@ -294,6 +294,9 @@ async function callSarvamChat(messages) {
   }
 
   if (!response.ok) {
+    if (env.nodeEnv === 'development') {
+      console.warn(`[sarvam] chat completion rejected with HTTP ${response.status}`);
+    }
     throw mapUpstreamStatusError(response.status);
   }
 

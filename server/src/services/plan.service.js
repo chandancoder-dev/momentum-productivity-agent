@@ -153,6 +153,12 @@ async function persistWithCompensation(planData, result, idempotencyKey) {
 }
 
 export async function persistGeneratedPlan(result, { idempotencyKey: rawKey } = {}) {
+  if (mongoose.connection.readyState !== 1) {
+    throw new AppError('The database is temporarily unavailable. Your plan was not saved; please try again shortly.', {
+      statusCode: 503,
+      code: 'DATABASE_UNAVAILABLE',
+    });
+  }
   const planData = validateGeneratedResult(result);
   const idempotencyKey = validateIdempotencyKey(rawKey);
   const existing = await findByIdempotencyKey(idempotencyKey);

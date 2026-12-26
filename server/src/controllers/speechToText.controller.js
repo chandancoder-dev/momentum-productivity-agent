@@ -1,4 +1,5 @@
 import { transcribeWithSarvam } from '../services/speechToText.service.js';
+import { env } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
 
 export async function transcribeAudio(req, res, next) {
@@ -21,7 +22,9 @@ export async function transcribeAudio(req, res, next) {
       });
     }
 
-    const result = await transcribeWithSarvam(req.file);
+    const clientAudioDigest =
+      env.nodeEnv === 'development' ? req.get('X-Momentum-Audio-SHA256') : undefined;
+    const result = await transcribeWithSarvam(req.file, { clientAudioDigest });
     return res.status(200).json(result);
   } catch (error) {
     return next(error);

@@ -11,7 +11,6 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
   const [status, setStatus] = useState('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState(null);
-  const [lastAudioMeta, setLastAudioMeta] = useState(null);
   const [languageCode, setLanguageCode] = useState(null);
   const [recordingLimitReached, setRecordingLimitReached] = useState(false);
 
@@ -22,6 +21,7 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
   const elapsedRef = useRef(0);
   const cancelledRef = useRef(false);
   const recordingFailedRef = useRef(false);
+  const transcriptionInFlightRef = useRef(false);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -37,6 +37,29 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
     }
   }, []);
 
+  const transcribeBlob = useCallback(async (audioBlob, durationSeconds) => {
+    if (!audioBlob || transcriptionInFlightRef.current) return;
+    transcriptionInFlightRef.current = true;
+    setStatus('transcribing');
+    setErrorMessage(null);
+
+    try {
+      const result = await transcribeAudio(audioBlob, { durationSeconds });
+      const text = typeof result?.text === 'string' ? result.text.trim() : '';
+      if (!text) {
+        throw new Error('The transcription service returned no text. Please try again.');
+      }
+      setLanguageCode(result.languageCode || null);
+      setStatus('ready');
+      onTranscriptReady?.(text);
+    } catch (error) {
+      setStatus('error');
+      setErrorMessage(error?.message || 'Transcription failed. Please try again.');
+    } finally {
+      transcriptionInFlightRef.current = false;
+    }
+  }, [onTranscriptReady]);
+
   useEffect(() => {
     return () => {
       clearTimer();
@@ -50,7 +73,6 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
 
   const startRecording = useCallback(async () => {
     setErrorMessage(null);
-    setLastAudioMeta(null);
     setLanguageCode(null);
     setRecordingLimitReached(false);
 
@@ -101,6 +123,11 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
 
       recorder.onstop = async () => {
         clearTimer();
+        const trackStates = (streamRef.current?.getAudioTracks() || []).map((track) => ({
+          enabled: track.enabled,
+          muted: track.muted,
+          readyState: track.readyState,
+        }));
         stopTracks();
 
         if (cancelledRef.current) {
@@ -119,32 +146,19 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
         const audioBlob = new Blob(chunksRef.current, { type: recordedMimeType });
         chunksRef.current = [];
 
-        setLastAudioMeta({
-          durationSeconds,
-          sizeBytes: audioBlob.size,
-          mimeType: recordedMimeType,
-        });
+        if (import.meta.env.DEV) {
+          console.info('[voice] recording captured', {
+            durationSeconds,
+            sizeBytes: audioBlob.size,
+            mimeType: recordedMimeType,
+            tracks: trackStates,
+          });
+        }
 
         setStatus('stopped');
         await new Promise((resolve) => setTimeout(resolve, 350));
         if (cancelledRef.current) return;
-        setStatus('transcribing');
-
-        try {
-          const result = await transcribeAudio(audioBlob, { durationSeconds });
-          const text = typeof result?.text === 'string' ? result.text.trim() : '';
-          if (!text) {
-            throw new Error('No speech was detected. Please try again.');
-          }
-          setLanguageCode(result.languageCode || null);
-          setStatus('ready');
-          if (onTranscriptReady) {
-            onTranscriptReady(text);
-          }
-        } catch (error) {
-          setStatus('error');
-          setErrorMessage(error?.message || 'Transcription failed. Please try again.');
-        }
+        await transcribeBlob(audioBlob, durationSeconds);
       };
 
       recorder.start();
@@ -175,7 +189,7 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
         setErrorMessage(error?.message || 'Could not start microphone recording.');
       }
     }
-  }, [clearTimer, onTranscriptReady, stopTracks]);
+  }, [clearTimer, stopTracks, transcribeBlob]);
 
   const stopRecording = useCallback(() => {
     const recorder = mediaRecorderRef.current;
@@ -215,7 +229,6 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
     elapsedSeconds,
     formattedDuration,
     errorMessage,
-    lastAudioMeta,
     languageCode,
     recordingLimitReached,
     startRecording,

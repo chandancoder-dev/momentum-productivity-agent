@@ -33,13 +33,29 @@ export async function transcribeAudio(audioBlob, { durationSeconds = 0 } = {}) {
   formData.append('audio', audioBlob, `momentum-voice-input.${extension}`);
   formData.append('durationSeconds', String(durationSeconds));
 
+  const headers = {};
+  if (import.meta.env.DEV && globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', await audioBlob.arrayBuffer());
+    headers['X-Momentum-Audio-SHA256'] = [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
   const result = await apiRequest('/api/agent/transcribe', {
     method: 'POST',
     body: formData,
     timeoutMs: 70000,
+    headers,
   });
+  if (typeof result?.transcript !== 'string') {
+    throw new Error('The transcription service returned an invalid response. Please try again.');
+  }
+  const text = result.transcript.trim();
+  if (!text) {
+    throw new Error('No speech was detected. Please try recording again.');
+  }
   return {
-    text: result.transcript,
+    text,
     languageCode: result.languageCode || null,
   };
 }
