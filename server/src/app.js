@@ -3,6 +3,8 @@ import cors from 'cors';
 import { env } from './config/env.js';
 import healthRoutes from './routes/health.routes.js';
 import agentRoutes from './routes/agent.routes.js';
+import goalRoutes from './routes/goal.routes.js';
+import taskRoutes from './routes/task.routes.js';
 import {
   errorHandler,
   notFoundHandler,
@@ -42,6 +44,8 @@ app.use(express.json({ limit: '100kb' }));
 
 app.use('/api/health', healthRoutes);
 app.use('/api/agent', agentRoutes);
+app.use('/api/goals', goalRoutes);
+app.use('/api/tasks', taskRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
