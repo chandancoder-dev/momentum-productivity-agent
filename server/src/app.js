@@ -5,6 +5,7 @@ import healthRoutes from './routes/health.routes.js';
 import agentRoutes from './routes/agent.routes.js';
 import goalRoutes from './routes/goal.routes.js';
 import taskRoutes from './routes/task.routes.js';
+import planRoutes from './routes/plan.routes.js';
 import {
   errorHandler,
   notFoundHandler,
@@ -46,6 +47,7 @@ app.use('/api/health', healthRoutes);
 app.use('/api/agent', agentRoutes);
 app.use('/api/goals', goalRoutes);
 app.use('/api/tasks', taskRoutes);
+app.use('/api/plans', planRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

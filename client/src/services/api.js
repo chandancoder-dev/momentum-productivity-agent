@@ -152,13 +152,21 @@ export function generateAgentPlan(
     payload.totalAvailableMinutes = parsedTotal;
   }
 
+  const { idempotencyKey: suppliedIdempotencyKey, headers: suppliedHeaders, ...requestOptions } = options;
+  const idempotencyKey =
+    suppliedIdempotencyKey ||
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
   return apiRequest('/api/agent/plan', {
+    ...requestOptions,
     method: 'POST',
     headers: {
+      ...suppliedHeaders,
       'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
     },
     body: JSON.stringify(payload),
-    timeoutMs: 65000,
-    ...options,
+    timeoutMs: requestOptions.timeoutMs ?? 65000,
   });
 }
