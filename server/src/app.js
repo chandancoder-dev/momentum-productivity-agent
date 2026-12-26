@@ -10,9 +10,32 @@ import {
 
 const app = express();
 
+const configuredOrigins = env.clientOrigin
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const devOrigins =
+  env.nodeEnv !== 'production'
+    ? [
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:5174',
+        'http://127.0.0.1:5174',
+      ]
+    : [];
+
+const allowedOrigins = new Set([...configuredOrigins, ...devOrigins]);
+
 app.use(
   cors({
-    origin: env.clientOrigin,
+    origin(origin, callback) {
+      // Allow non-browser clients (curl, server health probes) and allowed dev/configured origins.
+      if (!origin || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+    },
   }),
 );
 app.use(express.json({ limit: '100kb' }));

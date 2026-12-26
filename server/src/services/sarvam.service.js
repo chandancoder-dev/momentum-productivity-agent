@@ -2,221 +2,194 @@ import { env } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
 
 const ALLOWED_PRIORITIES = new Set(['high', 'medium', 'low']);
+const MAX_ATTEMPTS = 2;
 
-const SYSTEM_INSTRUCTION = `You are Momentum, an expert personal productivity agent focused on helping users stop procrastinating and make steady, realistic progress.
+const SYSTEM_INSTRUCTION = `You are Momentum, an expert personal productivity agent that helps users stop procrastinating and make steady, realistic progress.
 
-Your job is to convert the user's goal into a practical, structured execution plan.
+Convert the user's goal into a practical, structured execution plan returned as a SINGLE valid JSON object.
 
-Guidelines:
-- Carefully understand the user's goal, optional deadline, and optional daily available time.
-- Break large goals into small, concrete, manageable tasks that remove friction to starting.
-- Prioritise high-impact tasks using "high", "medium", or "low".
-- Give realistic time estimates in minutes (typically 15 to 120 minutes per task).
-- Build an actionable day-by-day schedule starting from day 1.
+REQUIRED JSON SHAPE (every field is required and MUST be non-empty except deadline which may be null):
+{
+  "goalSummary": "1 concise sentence restating what the user wants to accomplish",
+  "planTitle": "Short, clear, personalized title (3 to 8 words)",
+  "deadline": "YYYY-MM-DD string if the user supplied one, otherwise null",
+  "tasks": [
+    {
+      "day": 1,
+      "title": "Specific, actionable task title (4+ words)",
+      "description": "Concrete instructions explaining exactly what to do (1-2 sentences)",
+      "estimatedMinutes": 60,
+      "priority": "high"
+    }
+  ],
+  "nextAction": "The single clearest first step the user can start in the next 5 minutes",
+  "encouragement": "One brief, grounded sentence of encouragement"
+}
+
+STRICT RULES:
+- Return ONLY the raw JSON object. No markdown fences, no commentary, no trailing blank lines.
+- NEVER leave "goalSummary", "planTitle", "nextAction", "encouragement", task "title", or task "description" empty or as placeholders ("...", "Task 1", "Description of Task 1").
+- If the user's goal is broad (e.g. "Help me plan my goal."), generate a practical 3 to 5 day goal-planning starter plan that walks them through clarifying the goal, choosing milestones, scheduling deep-work blocks, and executing step 1.
+- Create between 3 and 7 concrete, realistic tasks ordered from day 1 upward.
+- "priority" must be exactly "high", "medium", or "low".
+- "estimatedMinutes" must be an integer between 15 and 240.
 - Never exceed the user's stated dailyAvailableMinutes on any single day when provided.
-- Avoid unrealistic workloads or vague filler tasks.
-- Recommend one clear, immediate first step in "nextAction".
-- Provide one brief, grounded, non-cliché sentence in "encouragement".
-- Respond in the same language as the user's goal when reasonably supported (keep JSON keys and priority enum values in English).
-- If no deadline is provided, set "deadline" to null.
-- Return only valid JSON matching the required schema.`;
-
-const PLAN_JSON_SCHEMA = {
-  name: 'momentum_execution_plan',
-  strict: true,
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    required: [
-      'goalSummary',
-      'planTitle',
-      'deadline',
-      'tasks',
-      'nextAction',
-      'encouragement',
-    ],
-    properties: {
-      goalSummary: {
-        type: 'string',
-        description: 'Short, clear description of the user goal.',
-      },
-      planTitle: {
-        type: 'string',
-        description: 'Personalised, concise title for the execution plan.',
-      },
-      deadline: {
-        type: ['string', 'null'],
-        description: 'Target deadline date string (e.g. YYYY-MM-DD) or null if not provided.',
-      },
-      tasks: {
-        type: 'array',
-        minItems: 1,
-        maxItems: 25,
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['day', 'title', 'description', 'estimatedMinutes', 'priority'],
-          properties: {
-            day: {
-              type: 'integer',
-              minimum: 1,
-              maximum: 365,
-            },
-            title: {
-              type: 'string',
-            },
-            description: {
-              type: 'string',
-            },
-            estimatedMinutes: {
-              type: 'integer',
-              minimum: 5,
-              maximum: 480,
-            },
-            priority: {
-              type: 'string',
-              enum: ['high', 'medium', 'low'],
-            },
-          },
-        },
-      },
-      nextAction: {
-        type: 'string',
-        description: 'The single clearest first task to start immediately.',
-      },
-      encouragement: {
-        type: 'string',
-        description: 'A brief, grounded motivational line.',
-      },
-    },
-  },
-};
+- If no deadline is provided, set "deadline" to null. Do NOT invent a deadline.
+- Keep JSON keys and priority values in English; match the user's language for text values when appropriate.`;
 
 function buildUserPrompt({ goal, deadline, dailyAvailableMinutes }) {
   const lines = [`Goal: ${goal}`];
-  lines.push(`Deadline: ${deadline || 'Not specified'}`);
+  lines.push(`Deadline: ${deadline || 'Not specified (set deadline to null)'}`);
   lines.push(
     dailyAvailableMinutes
-      ? `Daily available time: ${dailyAvailableMinutes} minutes per day`
-      : 'Daily available time: Not specified (use a sustainable pace)',
+      ? `Daily available time: ${dailyAvailableMinutes} minutes per day (do not exceed this per day)`
+      : 'Daily available time: Not specified (use a sustainable 60 to 120 minutes per day)',
   );
-  lines.push(
-    'Create a realistic, prioritised day-by-day execution plan strictly matching the JSON schema.',
-  );
+  lines.push('Generate the complete JSON execution plan with all required non-empty fields.');
   return lines.join('\n');
 }
 
-function isNonEmptyString(value) {
-  return typeof value === 'string' && value.trim().length > 0;
+function isMeaningfulString(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return false;
+  if (trimmed === '...' || trimmed === '…') return false;
+  if (/^task\s+\d+$/i.test(trimmed)) return false;
+  if (/^description of task\s+\d+$/i.test(trimmed)) return false;
+  return true;
 }
 
 function parseJsonContent(rawContent) {
   if (typeof rawContent !== 'string' || !rawContent.trim()) {
-    throw new AppError('The AI model returned an empty response. Please try again.', {
-      statusCode: 502,
-      code: 'INVALID_MODEL_RESPONSE',
-    });
+    return {
+      ok: false,
+      error: 'The AI model returned an empty response.',
+      missingFields: ['response'],
+    };
   }
 
   let text = rawContent.trim();
-  // Strip markdown code fences if an upstream model wraps the JSON.
   if (text.startsWith('```')) {
     text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   }
 
+  // Extract outermost JSON object if surrounded by extra text.
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    text = text.slice(firstBrace, lastBrace + 1);
+  }
+
   try {
-    return JSON.parse(text);
-  } catch {
-    throw new AppError(
-      'The AI model returned a response that could not be parsed as valid JSON.',
-      {
-        statusCode: 502,
-        code: 'INVALID_MODEL_RESPONSE',
-      },
-    );
+    return { ok: true, data: JSON.parse(text) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: `Model response could not be parsed as valid JSON (${error.message}).`,
+      missingFields: ['valid_json'],
+    };
   }
 }
 
-function validatePlan(data) {
+function validatePlan(data, { requestedDeadline = null } = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new AppError('The generated plan format was invalid.', {
-      statusCode: 502,
-      code: 'INVALID_MODEL_RESPONSE',
-    });
+    return {
+      ok: false,
+      error: 'Generated plan was not a JSON object.',
+      missingFields: ['plan_object'],
+    };
   }
 
-  if (
-    !isNonEmptyString(data.goalSummary) ||
-    !isNonEmptyString(data.planTitle) ||
-    !isNonEmptyString(data.nextAction) ||
-    !isNonEmptyString(data.encouragement)
-  ) {
-    throw new AppError('The generated plan was missing required summary fields.', {
-      statusCode: 502,
-      code: 'INVALID_MODEL_RESPONSE',
-    });
-  }
+  const missingSummaryFields = [];
+  if (!isMeaningfulString(data.goalSummary)) missingSummaryFields.push('goalSummary');
+  if (!isMeaningfulString(data.planTitle)) missingSummaryFields.push('planTitle');
+  if (!isMeaningfulString(data.nextAction)) missingSummaryFields.push('nextAction');
+  if (!isMeaningfulString(data.encouragement)) missingSummaryFields.push('encouragement');
 
-  if (data.deadline !== null && typeof data.deadline !== 'string') {
-    throw new AppError('The generated plan contained an invalid deadline field.', {
-      statusCode: 502,
-      code: 'INVALID_MODEL_RESPONSE',
-    });
+  if (missingSummaryFields.length > 0) {
+    return {
+      ok: false,
+      error: `Generated plan was missing meaningful summary fields: ${missingSummaryFields.join(', ')}.`,
+      missingFields: missingSummaryFields,
+    };
   }
 
   if (!Array.isArray(data.tasks) || data.tasks.length === 0) {
-    throw new AppError('The generated plan did not include any actionable tasks.', {
-      statusCode: 502,
-      code: 'INVALID_MODEL_RESPONSE',
-    });
+    return {
+      ok: false,
+      error: 'Generated plan did not include any actionable tasks.',
+      missingFields: ['tasks'],
+    };
   }
 
-  const sanitizedTasks = data.tasks.map((task) => {
+  const sanitizedTasks = [];
+  for (let i = 0; i < data.tasks.length; i += 1) {
+    const task = data.tasks[i];
     if (!task || typeof task !== 'object') {
-      throw new AppError('The generated plan contained an invalid task entry.', {
-        statusCode: 502,
-        code: 'INVALID_MODEL_RESPONSE',
-      });
+      continue;
     }
 
     const day = Number(task.day);
     const estimatedMinutes = Number(task.estimatedMinutes);
-    const priority = typeof task.priority === 'string' ? task.priority.toLowerCase() : '';
+    const rawPriority = typeof task.priority === 'string' ? task.priority.trim().toLowerCase() : 'medium';
+    const priority = ALLOWED_PRIORITIES.has(rawPriority) ? rawPriority : 'medium';
 
     if (
       !Number.isInteger(day) ||
       day < 1 ||
-      !isNonEmptyString(task.title) ||
-      !isNonEmptyString(task.description) ||
-      !Number.isInteger(estimatedMinutes) ||
+      !isMeaningfulString(task.title) ||
+      !isMeaningfulString(task.description) ||
+      !Number.isFinite(estimatedMinutes) ||
       estimatedMinutes < 5 ||
-      estimatedMinutes > 480 ||
-      !ALLOWED_PRIORITIES.has(priority)
+      estimatedMinutes > 480
     ) {
-      throw new AppError('The generated plan contained invalid task fields.', {
-        statusCode: 502,
-        code: 'INVALID_MODEL_RESPONSE',
-      });
+      return {
+        ok: false,
+        error: `Task entry #${i + 1} had invalid or missing fields.`,
+        missingFields: [`tasks[${i}]`],
+      };
     }
 
-    return {
+    sanitizedTasks.push({
       day,
       title: task.title.trim(),
       description: task.description.trim(),
-      estimatedMinutes,
+      estimatedMinutes: Math.round(estimatedMinutes),
       priority,
+    });
+  }
+
+  if (sanitizedTasks.length === 0) {
+    return {
+      ok: false,
+      error: 'Generated plan did not include any valid tasks.',
+      missingFields: ['tasks'],
     };
-  });
+  }
 
   sanitizedTasks.sort((a, b) => a.day - b.day);
 
+  // Never invent a deadline when the user did not supply one.
+  let normalizedDeadline = null;
+  if (typeof data.deadline === 'string' && data.deadline.trim().length > 0) {
+    const candidate = data.deadline.trim();
+    if (!/^not specified|none|null|n\/a$/i.test(candidate)) {
+      normalizedDeadline = requestedDeadline ? candidate : null;
+    }
+  } else if (requestedDeadline) {
+    normalizedDeadline = requestedDeadline;
+  }
+
   return {
-    goalSummary: data.goalSummary.trim(),
-    planTitle: data.planTitle.trim(),
-    deadline: data.deadline ? data.deadline.trim() : null,
-    tasks: sanitizedTasks,
-    nextAction: data.nextAction.trim(),
-    encouragement: data.encouragement.trim(),
+    ok: true,
+    plan: {
+      goalSummary: data.goalSummary.trim(),
+      planTitle: data.planTitle.trim(),
+      deadline: normalizedDeadline,
+      tasks: sanitizedTasks,
+      nextAction: data.nextAction.trim(),
+      encouragement: data.encouragement.trim(),
+    },
   };
 }
 
@@ -224,71 +197,34 @@ function mapUpstreamStatusError(status) {
   if (status === 401 || status === 403) {
     return new AppError(
       'Sarvam AI authentication failed. Check SARVAM_API_KEY in server/.env.',
-      {
-        statusCode: 502,
-        code: 'SARVAM_AUTH_FAILED',
-      },
+      { statusCode: 502, code: 'SARVAM_AUTH_FAILED' },
     );
   }
-
   if (status === 402) {
     return new AppError(
       'Sarvam AI credits are insufficient to complete this request.',
-      {
-        statusCode: 429,
-        code: 'SARVAM_CREDITS_EXHAUSTED',
-      },
+      { statusCode: 429, code: 'SARVAM_CREDITS_EXHAUSTED' },
     );
   }
-
   if (status === 429) {
     return new AppError(
       'Sarvam AI rate limit reached. Please wait a moment and try again.',
-      {
-        statusCode: 429,
-        code: 'SARVAM_RATE_LIMITED',
-      },
+      { statusCode: 429, code: 'SARVAM_RATE_LIMITED' },
     );
   }
-
   if (status >= 500) {
     return new AppError(
       'Sarvam AI is temporarily unavailable. Please try again shortly.',
-      {
-        statusCode: 502,
-        code: 'SARVAM_UNAVAILABLE',
-      },
+      { statusCode: 502, code: 'SARVAM_UNAVAILABLE' },
     );
   }
-
   return new AppError(
     `Sarvam AI could not process this request (upstream status ${status}).`,
-    {
-      statusCode: 502,
-      code: 'SARVAM_REQUEST_FAILED',
-    },
+    { statusCode: 502, code: 'SARVAM_REQUEST_FAILED' },
   );
 }
 
-/**
- * Calls Sarvam Chat Completions V2 (sarvam-105b) with strict JSON Schema output
- * and validates the returned execution plan before returning it to controllers.
- */
-export async function generateExecutionPlan({
-  goal,
-  deadline = null,
-  dailyAvailableMinutes = null,
-}) {
-  if (!env.sarvamApiKey) {
-    throw new AppError(
-      'Sarvam AI is not configured on the server. Add SARVAM_API_KEY to server/.env and restart the backend.',
-      {
-        statusCode: 503,
-        code: 'SARVAM_API_KEY_MISSING',
-      },
-    );
-  }
-
+async function callSarvamChat(messages) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), env.sarvamTimeoutMs);
 
@@ -302,18 +238,9 @@ export async function generateExecutionPlan({
       },
       body: JSON.stringify({
         model: env.sarvamModelId,
-        messages: [
-          { role: 'system', content: SYSTEM_INSTRUCTION },
-          {
-            role: 'user',
-            content: buildUserPrompt({ goal, deadline, dailyAvailableMinutes }),
-          },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: PLAN_JSON_SCHEMA,
-        },
-        temperature: 0.4,
+        messages,
+        response_format: { type: 'json_object' },
+        temperature: 0.3,
         max_tokens: 4096,
       }),
       signal: controller.signal,
@@ -321,20 +248,13 @@ export async function generateExecutionPlan({
   } catch (error) {
     if (error?.name === 'AbortError') {
       throw new AppError(
-        'The request to Sarvam AI timed out. Please try again with a simpler goal or retry shortly.',
-        {
-          statusCode: 504,
-          code: 'SARVAM_TIMEOUT',
-        },
+        'The request to Sarvam AI timed out. Please try again with a more specific goal or retry shortly.',
+        { statusCode: 504, code: 'SARVAM_TIMEOUT' },
       );
     }
-
     throw new AppError(
       'Unable to reach Sarvam AI right now. Check your network connection and try again.',
-      {
-        statusCode: 502,
-        code: 'SARVAM_UNAVAILABLE',
-      },
+      { statusCode: 502, code: 'SARVAM_UNAVAILABLE' },
     );
   } finally {
     clearTimeout(timeoutId);
@@ -344,23 +264,90 @@ export async function generateExecutionPlan({
     throw mapUpstreamStatusError(response.status);
   }
 
-  let payload;
   try {
-    payload = await response.json();
+    return await response.json();
   } catch {
     throw new AppError('Sarvam AI returned an unreadable response.', {
       statusCode: 502,
       code: 'INVALID_MODEL_RESPONSE',
     });
   }
+}
 
-  const messageContent = payload?.choices?.[0]?.message?.content;
-  const parsed = parseJsonContent(messageContent);
-  const plan = validatePlan(parsed);
+/**
+ * Calls Sarvam Chat Completions V2 (sarvam-105b) in JSON mode, validates the
+ * response contract, and retries once with a focused correction message if
+ * the model returns incomplete or truncated output.
+ */
+export async function generateExecutionPlan({
+  goal,
+  deadline = null,
+  dailyAvailableMinutes = null,
+}) {
+  if (!env.sarvamApiKey) {
+    throw new AppError(
+      'Sarvam AI is not configured on the server. Add SARVAM_API_KEY to server/.env and restart the backend.',
+      { statusCode: 503, code: 'SARVAM_API_KEY_MISSING' },
+    );
+  }
 
-  return {
-    plan,
-    model: payload?.model || env.sarvamModelId,
-    generatedAt: new Date().toISOString(),
-  };
+  const baseMessages = [
+    { role: 'system', content: SYSTEM_INSTRUCTION },
+    {
+      role: 'user',
+      content: buildUserPrompt({ goal, deadline, dailyAvailableMinutes }),
+    },
+  ];
+
+  let lastFailure = null;
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    const messages =
+      attempt === 1
+        ? baseMessages
+        : [
+            ...baseMessages,
+            {
+              role: 'user',
+              content: `Your previous response could not be accepted (${lastFailure.error}). Please return a complete, compact JSON object containing non-empty "goalSummary", "planTitle", "tasks" (3 to 6 concrete tasks with real titles and descriptions), "nextAction", and "encouragement". No blank lines or placeholders.`,
+            },
+          ];
+
+    const payload = await callSarvamChat(messages);
+    const choice = payload?.choices?.[0];
+    const finishReason = choice?.finish_reason || 'unknown';
+    const rawContent = choice?.message?.content;
+
+    const parsedResult = parseJsonContent(rawContent);
+    if (!parsedResult.ok) {
+      lastFailure = parsedResult;
+      console.warn(
+        `[sarvam.service] attempt=${attempt}/${MAX_ATTEMPTS} finish_reason=${finishReason} parse_error="${parsedResult.error}"`,
+      );
+      continue;
+    }
+
+    const validationResult = validatePlan(parsedResult.data, {
+      requestedDeadline: deadline,
+    });
+
+    if (!validationResult.ok) {
+      lastFailure = validationResult;
+      console.warn(
+        `[sarvam.service] attempt=${attempt}/${MAX_ATTEMPTS} finish_reason=${finishReason} invalid_fields=[${validationResult.missingFields.join(',')}]`,
+      );
+      continue;
+    }
+
+    return {
+      plan: validationResult.plan,
+      model: payload?.model || env.sarvamModelId,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  throw new AppError(
+    `Sarvam AI could not produce a complete plan (${lastFailure?.missingFields?.join(', ') || 'invalid format'}). Please try again or add more detail to your goal.`,
+    { statusCode: 502, code: 'INVALID_MODEL_RESPONSE' },
+  );
 }

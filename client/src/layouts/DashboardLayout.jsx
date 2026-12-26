@@ -8,34 +8,50 @@ export function DashboardLayout({
   onSelectNav,
   focusMessage,
   backendHealth,
+  agentFocusTrigger,
   children,
 }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAgentOpen, setIsAgentOpen] = useState(false);
 
+  const handleOpenAgent = () => {
+    setIsAgentOpen(true);
+  };
+
   return (
-    <div className="flex min-h-screen w-full bg-canvas text-ink lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-dvh w-full bg-canvas text-ink lg:h-dvh lg:overflow-hidden">
       <AppSidebar
         activeNav={activeNav}
-        onSelectNav={onSelectNav}
+        onSelectNav={(navId) => {
+          if (navId === 'agent') {
+            setIsAgentOpen(true);
+          }
+          onSelectNav(navId);
+        }}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col lg:overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-hidden">
         <AppHeader
           focusMessage={focusMessage}
           backendHealth={backendHealth}
           onOpenSidebar={() => setIsSidebarOpen(true)}
-          onOpenAgent={() => setIsAgentOpen(true)}
+          onOpenAgent={handleOpenAgent}
         />
 
-        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
-          <div className="mx-auto max-w-5xl">{children}</div>
-        </main>
-      </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 py-4 sm:px-6 xl:flex-row xl:overflow-hidden">
+          <main className="scroll-region min-h-0 min-w-0 flex-1 overflow-y-auto pb-4 pr-1">
+            {children}
+          </main>
 
-      <AgentPanel isOpen={isAgentOpen} onClose={() => setIsAgentOpen(false)} />
+          <AgentPanel
+            isOpen={isAgentOpen}
+            onClose={() => setIsAgentOpen(false)}
+            focusTrigger={agentFocusTrigger}
+          />
+        </div>
+      </div>
     </div>
   );
 }

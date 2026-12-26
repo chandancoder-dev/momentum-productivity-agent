@@ -14,14 +14,19 @@ import { AgentInput } from './AgentInput.jsx';
 import { AgentMessage } from './AgentMessage.jsx';
 import { SuggestedPrompts } from './SuggestedPrompts.jsx';
 
-export function AgentPanel({ isOpen, onClose }) {
+export function AgentPanel({ isOpen, onClose, focusTrigger }) {
   const [messages, setMessages] = useState(INITIAL_AGENT_MESSAGES);
+  const [hasUserSentMessage, setHasUserSentMessage] = useState(false);
   const [draft, setDraft] = useState('');
   const [deadline, setDeadline] = useState('');
   const [dailyAvailableMinutes, setDailyAvailableMinutes] = useState('');
   const [showPlanOptions, setShowPlanOptions] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
-  const endRef = useRef(null);
+
+  const scrollContainerRef = useRef(null);
+  const inputRef = useRef(null);
+  const isNearBottomRef = useRef(true);
+  const shouldForceScrollRef = useRef(false);
 
   const handleTranscriptReady = useCallback((transcript) => {
     setDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
@@ -30,7 +35,29 @@ export function AgentPanel({ isOpen, onClose }) {
   const voice = useVoiceInput({ onTranscriptReady: handleTranscriptReady });
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (focusTrigger) {
+      inputRef.current?.focus();
+    }
+  }, [focusTrigger]);
+
+  const handleMessagesScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom < 120;
+  }, []);
+
+  // Scroll only the message container itself (never scrollIntoView on the page).
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (shouldForceScrollRef.current || isNearBottomRef.current) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: shouldForceScrollRef.current ? 'smooth' : 'auto',
+      });
+      shouldForceScrollRef.current = false;
+    }
   }, [messages.length, isGenerating]);
 
   const handleSelectPrompt = (prompt) => {
@@ -39,6 +66,7 @@ export function AgentPanel({ isOpen, onClose }) {
       voice.resetVoiceState();
     }
     setDraft(prompt);
+    inputRef.current?.focus();
   };
 
   const handleSubmit = async () => {
@@ -58,6 +86,8 @@ export function AgentPanel({ isOpen, onClose }) {
       content: trimmedGoal,
     };
 
+    shouldForceScrollRef.current = true;
+    setHasUserSentMessage(true);
     setMessages((prev) => [...prev, userMessage]);
     setDraft('');
     setIsGenerating(true);
@@ -117,39 +147,36 @@ export function AgentPanel({ isOpen, onClose }) {
 
   return (
     <>
-      {/* Backdrop on smaller screens */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 xl:hidden"
+          className="fixed inset-0 z-40 bg-ink/30 backdrop-blur-[1px] xl:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
       <aside
-        aria-label="Momentum Agent panel"
-        className={`fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col border-l border-border-subtle bg-sidebar transition-transform duration-200 xl:static xl:z-auto xl:w-[380px] xl:shrink-0 xl:translate-x-0 ${
+        aria-label="Momentum AI Agent panel"
+        className={`fixed inset-y-0 right-0 z-50 flex h-dvh w-full max-w-[540px] min-h-0 flex-col overflow-hidden bg-surface shadow-lg transition-transform duration-200 xl:static xl:z-auto xl:h-full xl:w-[56%] xl:max-w-[740px] xl:shrink-0 xl:translate-x-0 xl:rounded-2xl xl:border xl:border-border-subtle xl:shadow-[0_2px_12px_rgba(23,34,56,0.04)] ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3.5">
+        {/* Soft mint header */}
+        <div className="flex shrink-0 items-center justify-between border-b border-border-subtle bg-mint-pale px-5 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/15 text-accent">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-mint-soft text-primary-deep">
               <SparklesIcon className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-ink leading-tight">
-                Momentum Agent
-              </h2>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-secondary">
+              <h2 className="text-sm font-bold leading-tight text-ink">Momentum AI</h2>
+              <p className="flex items-center gap-1.5 text-[11px] text-primary-deep">
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    isGenerating ? 'bg-accent animate-pulse' : 'bg-emerald-400'
+                  className={`h-1.5 w-1.5 rounded-full bg-primary ${
+                    isGenerating ? 'animate-pulse' : ''
                   }`}
                 />
                 <span>
-                  {isGenerating ? 'Generating plan...' : 'Sarvam 105B · Plan API'}
+                  {isGenerating ? 'Creating your plan...' : 'Powered by Sarvam 105B'}
                 </span>
               </p>
             </div>
@@ -158,21 +185,19 @@ export function AgentPanel({ isOpen, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Momentum Agent panel"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink xl:hidden"
+            aria-label="Close Momentum AI panel"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-mint-soft hover:text-ink xl:hidden"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Sample conversation divider notice */}
-        <div className="border-b border-border-subtle/70 bg-surface/40 px-4 py-2 text-[11px] text-ink-muted">
-          Enter a goal below to generate a live plan. Messages marked{' '}
-          <span className="font-medium text-ink-secondary">Sample</span> are examples.
-        </div>
-
-        {/* Messages */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {/* Independent scrolling message list */}
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleMessagesScroll}
+          className="scroll-region min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5"
+        >
           {messages.map((message) => (
             <AgentMessage key={message.id} message={message} />
           ))}
@@ -181,36 +206,36 @@ export function AgentPanel({ isOpen, onClose }) {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2.5 rounded-xl border border-accent/25 bg-accent/10 px-3.5 py-3 text-xs text-sky-200"
+              className="flex items-center gap-2.5 rounded-xl border border-mint-soft bg-mint-pale px-4 py-3 text-xs font-medium text-primary-deep"
             >
-              <LoaderIcon className="h-4 w-4 shrink-0 animate-spin text-accent" />
-              <span>Building your structured execution plan with Sarvam 105B...</span>
+              <LoaderIcon className="h-4 w-4 shrink-0 animate-spin text-primary" />
+              <span>Building your personalised plan with Sarvam 105B...</span>
             </div>
           )}
-
-          <div ref={endRef} />
         </div>
 
-        {/* Suggested prompts & input */}
-        <div className="space-y-3 border-t border-border-subtle bg-sidebar px-4 py-3.5">
-          <SuggestedPrompts
-            prompts={SUGGESTED_PROMPTS}
-            onSelectPrompt={handleSelectPrompt}
-          />
+        {/* Fixed bottom composer area */}
+        <div className="shrink-0 space-y-2.5 border-t border-border-subtle bg-surface px-4 py-3 sm:px-5">
+          {!hasUserSentMessage && (
+            <SuggestedPrompts
+              prompts={SUGGESTED_PROMPTS}
+              onSelectPrompt={handleSelectPrompt}
+            />
+          )}
 
           <div>
             <button
               type="button"
               onClick={() => setShowPlanOptions((prev) => !prev)}
-              className="text-[11px] font-medium text-ink-secondary transition-colors hover:text-ink"
+              className="text-[11px] font-medium text-ink-muted transition-colors hover:text-ink-secondary"
             >
-              {showPlanOptions ? '− Hide plan options' : '+ Add deadline or daily time'}
+              {showPlanOptions ? '− Hide deadline / daily time' : '+ Add deadline or daily time'}
             </button>
 
             {showPlanOptions && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <label className="space-y-1">
-                  <span className="block text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
                     Deadline (optional)
                   </span>
                   <input
@@ -218,12 +243,12 @@ export function AgentPanel({ isOpen, onClose }) {
                     value={deadline}
                     disabled={isGenerating}
                     onChange={(event) => setDeadline(event.target.value)}
-                    className="w-full rounded-lg border border-border-subtle bg-canvas/70 px-2.5 py-1.5 text-xs text-ink focus:border-accent/70 focus:outline-none disabled:opacity-60"
+                    className="w-full rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-primary focus:outline-none disabled:opacity-60"
                   />
                 </label>
 
                 <label className="space-y-1">
-                  <span className="block text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
                     Mins / day (optional)
                   </span>
                   <input
@@ -235,7 +260,7 @@ export function AgentPanel({ isOpen, onClose }) {
                     value={dailyAvailableMinutes}
                     disabled={isGenerating}
                     onChange={(event) => setDailyAvailableMinutes(event.target.value)}
-                    className="w-full rounded-lg border border-border-subtle bg-canvas/70 px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-accent/70 focus:outline-none disabled:opacity-60"
+                    className="w-full rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-primary focus:outline-none disabled:opacity-60"
                   />
                 </label>
               </div>
@@ -248,6 +273,7 @@ export function AgentPanel({ isOpen, onClose }) {
             onSubmit={handleSubmit}
             voice={voice}
             isLoading={isGenerating}
+            inputRef={inputRef}
           />
         </div>
       </aside>

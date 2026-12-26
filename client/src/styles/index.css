@@ -3,20 +3,27 @@
 @theme {
   --font-sans: "Poppins", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  --color-canvas: #0b0f19;
-  --color-sidebar: #0e1422;
-  --color-surface: #131a2b;
-  --color-surface-elevated: #192236;
-  --color-border-subtle: #222e46;
-  --color-border-strong: #2f3f5e;
+  /* Approved Momentum Light Palette */
+  --color-canvas: #faf9f7;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f4f5f7;
+  --color-border-subtle: #e8e9ee;
+  --color-border-strong: #d6d9e2;
 
-  --color-ink: #f1f5f9;
-  --color-ink-secondary: #94a3b8;
-  --color-ink-muted: #64748b;
+  --color-ink: #172238;
+  --color-ink-secondary: #647087;
+  --color-ink-muted: #8a94a6;
 
-  --color-accent: #3b82f6;
-  --color-accent-hover: #2563eb;
-  --color-accent-soft: #172554;
+  --color-mint-soft: #d8f4e9;
+  --color-mint-pale: #edf9f4;
+  --color-primary: #078b65;
+  --color-primary-deep: #086747;
+  --color-coral: #ff704f;
+  --color-coral-hover: #f26140;
+  --color-peach-soft: #fff0e6;
+  --color-lavender: #eee9ff;
+  --color-blue-pale: #eef3ff;
+  --color-amber-warm: #e59a24;
 }
 
 @layer base {
@@ -30,7 +37,18 @@
   }
 }
 
-/* Subtle dark scrollbars for workspace panels */
+.scroll-region {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.card-soft {
+  background-color: #ffffff;
+  border: 1px solid #e8e9ee;
+  box-shadow: 0 2px 12px rgba(23, 34, 56, 0.04);
+}
+
+/* Light, subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -39,9 +57,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #243047;
+  background: #d8dce4;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334361;
+  background: #c1c7d4;
 }

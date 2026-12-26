@@ -15,23 +15,23 @@ export function TodayTaskList({ tasks, onToggleTask }) {
   return (
     <section
       aria-labelledby="action-plan-heading"
-      className="rounded-xl border border-border-subtle bg-surface p-5 sm:p-6"
+      className="card-soft rounded-2xl p-5"
     >
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="action-plan-heading" className="text-base font-semibold text-ink">
+          <h2 id="action-plan-heading" className="text-sm font-bold text-ink">
             Today&apos;s Action Plan
           </h2>
           <p className="mt-0.5 text-xs text-ink-secondary">
-            Prioritised steps for your active goal. Toggle any task to update progress.
+            Prioritised tasks linked to your active goal.
           </p>
         </div>
-        <div className="text-xs font-medium text-ink-secondary tabular-nums">
-          {remainingMinutes > 0 ? `${remainingMinutes} min remaining` : 'All tasks completed'}
-        </div>
+        <span className="text-xs font-semibold tabular-nums text-primary-deep">
+          {remainingMinutes > 0 ? `${remainingMinutes} min left` : 'All done!'}
+        </span>
       </div>
 
-      <ul className="mt-4 space-y-2.5">
+      <ul className="mt-3.5 space-y-2">
         {sortedTasks.map((task) => (
           <TaskItem key={task.id} task={task} onToggle={onToggleTask} />
         ))}

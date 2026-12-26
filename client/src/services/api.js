@@ -1,8 +1,12 @@
-const DEFAULT_API_BASE_URL = 'http://localhost:5000';
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
-).replace(/\/$/, '');
+// In development, empty base URL uses Vite's /api proxy to http://localhost:5000.
+// Set VITE_API_BASE_URL to target a different backend host directly.
+export const API_BASE_URL = configuredBaseUrl
+  ? configuredBaseUrl.replace(/\/$/, '')
+  : import.meta.env.DEV
+    ? ''
+    : 'http://localhost:5000';
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 'API_ERROR' } = {}) {
@@ -74,6 +78,16 @@ export async function apiRequest(path, options = {}) {
         status: 504,
         code: 'REQUEST_TIMEOUT',
       });
+    }
+    if (error instanceof TypeError) {
+      const target = API_BASE_URL || 'http://localhost:5000';
+      throw new ApiError(
+        `Cannot reach the Momentum backend at ${target}. Make sure the server is running (npm run dev --prefix server).`,
+        {
+          status: 0,
+          code: 'NETWORK_ERROR',
+        },
+      );
     }
     throw error;
   } finally {

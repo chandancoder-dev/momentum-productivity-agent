@@ -1,89 +1,81 @@
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-  { id: 'goals', label: 'My Goals', icon: 'target' },
+  { id: 'agent', label: 'AI Agent', icon: 'agent' },
   { id: 'tasks', label: 'Tasks', icon: 'checkSquare' },
-  { id: 'focus', label: 'Focus Sessions', icon: 'timer' },
+  { id: 'goals', label: 'Goals', icon: 'target' },
+  { id: 'focus', label: 'Focus', icon: 'timer' },
   { id: 'progress', label: 'Progress', icon: 'barChart' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 export const FOCUS_PRESETS = [15, 25, 45];
+export const FOCUS_TARGET_MINUTES = 180; // 3h daily focus target
 
 export const INITIAL_GOAL = {
-  id: 'goal-hackathon-mvp',
-  title: 'Ship Momentum Hackathon MVP',
+  id: 'goal-semester-exams',
+  title: 'Prepare for Semester Exams',
   description:
-    'Build and validate the core integrated productivity workspace ahead of the Sarvam Year-End Hackathon 2026 submission.',
+    'Complete structured revision, short notes, and previous-year question practice ahead of upcoming exams.',
   deadline: 'Dec 31, 2026',
-  category: 'Hackathon Build',
-  focusMessage: 'One clear block of deep work today moves the entire week forward.',
+  daysLeftLabel: '5 days left',
+  category: 'Study Goal',
+  focusMessage: 'Plan · Focus · Execute · Grow',
 };
 
 export const INITIAL_TASKS = [
   {
     id: 'task-1',
-    title: 'Finalize integrated workspace layout and navigation',
+    title: 'List important topics for all subjects and do a quick revision',
     durationMinutes: 45,
     priority: 'High',
     status: 'Completed',
     completed: true,
-    category: 'UI Architecture',
+    category: 'Revision',
   },
   {
     id: 'task-2',
-    title: 'Verify Express health endpoint connectivity from client',
-    durationMinutes: 25,
+    title: 'Study core concepts and create short notes',
+    durationMinutes: 60,
     priority: 'High',
-    status: 'In Progress',
-    completed: false,
-    category: 'Integration',
+    status: 'Completed',
+    completed: true,
+    category: 'Notes',
   },
   {
     id: 'task-3',
-    title: 'Draft prompt workflows for Sarvam AI agent milestone',
-    durationMinutes: 40,
+    title: 'Review remaining cloud, frontend, and backend topics',
+    durationMinutes: 50,
     priority: 'High',
-    status: 'Pending',
+    status: 'In Progress',
     completed: false,
-    category: 'Agent Design',
+    category: 'Core Concepts',
   },
   {
     id: 'task-4',
-    title: 'Plan MongoDB schemas for goals, tasks, and focus logs',
-    durationMinutes: 35,
+    title: 'Solve previous year questions and important problem sets',
+    durationMinutes: 60,
     priority: 'Medium',
     status: 'Pending',
     completed: false,
-    category: 'Backend',
+    category: 'Practice',
   },
   {
     id: 'task-5',
-    title: 'Run responsive layout review across mobile and desktop',
-    durationMinutes: 20,
+    title: 'Summarize weak areas for final mock revision',
+    durationMinutes: 30,
     priority: 'Low',
     status: 'Completed',
     completed: true,
-    category: 'Quality',
-  },
-  {
-    id: 'task-6',
-    title: 'Prepare concise demo script for Stop Procrastinating track',
-    durationMinutes: 30,
-    priority: 'Medium',
-    status: 'Pending',
-    completed: false,
-    category: 'Pitch',
+    category: 'Review',
   },
 ];
 
 // Baseline completed focus time for demonstration before live timer sessions accumulate.
-export const DEMO_BASE_FOCUS_MINUTES = 50;
+export const DEMO_BASE_FOCUS_MINUTES = 150; // 2h 30m
 
+// Exactly two compact suggested prompts (auto-hidden after the first user message).
 export const SUGGESTED_PROMPTS = [
-  'Help me plan my goal.',
-  "I'm falling behind.",
-  'What should I focus on next?',
-  'Help me start a focus session.',
+  'Help me plan my goal',
+  'Hey pls generate a plan to study for my exams',
 ];
 
 export const INITIAL_AGENT_MESSAGES = [
@@ -91,23 +83,8 @@ export const INITIAL_AGENT_MESSAGES = [
     id: 'msg-welcome',
     role: 'assistant',
     isSample: false,
-    timestamp: 'Just now',
+    timestamp: 'Ready',
     content:
-      "Welcome to Momentum. I'm your personal productivity agent workspace. Live AI intelligence via Sarvam AI will connect in the next milestone — for now, explore the interface or draft a prompt below.",
-  },
-  {
-    id: 'msg-sample-user',
-    role: 'user',
-    isSample: true,
-    timestamp: 'Sample',
-    content: 'What should I focus on next? I only have 30 minutes before my next meeting.',
-  },
-  {
-    id: 'msg-sample-agent',
-    role: 'assistant',
-    isSample: true,
-    timestamp: 'Sample',
-    content:
-      'Start with "Verify Express health endpoint connectivity from client" (25 min, High priority). It fits cleanly inside your window and clears the main blocker for your next milestone.',
+      "Hi Chandan! Tell me a goal or exam you're working toward, and I'll generate a clear, day-by-day execution plan.",
   },
 ];
