@@ -19,7 +19,9 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
   const [hasUserSentMessage, setHasUserSentMessage] = useState(false);
   const [draft, setDraft] = useState('');
   const [deadline, setDeadline] = useState('');
-  const [dailyAvailableMinutes, setDailyAvailableMinutes] = useState('');
+  const [availableTime, setAvailableTime] = useState('');
+  const [timeScope, setTimeScope] = useState('daily'); // 'daily' | 'total'
+  const [pendingClarification, setPendingClarification] = useState(null);
   const [showPlanOptions, setShowPlanOptions] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -96,16 +98,73 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
     }
 
     try {
+      let requestGoal = trimmedGoal;
+      let requestDeadline = deadline || undefined;
+      let requestDaily;
+      let requestTotal;
+
+      // Preserve deadline & duration context when the user replies to a daily-vs-total follow-up.
+      if (pendingClarification) {
+        const lower = trimmedGoal.toLowerCase();
+        const answeredDaily = /\b(per\s+day|daily|every\s+day|each\s+day|a\s+day)\b/.test(lower);
+        const answeredTotal = /\b(total|overall|altogether|in\s+total)\b/.test(lower);
+
+        if (answeredDaily && !answeredTotal) {
+          requestGoal = pendingClarification.goal;
+          requestDeadline = pendingClarification.deadline || requestDeadline;
+          requestDaily = pendingClarification.extractedMinutes;
+          setPendingClarification(null);
+        } else if (answeredTotal && !answeredDaily) {
+          requestGoal = pendingClarification.goal;
+          requestDeadline = pendingClarification.deadline || requestDeadline;
+          requestTotal = pendingClarification.extractedMinutes;
+          setPendingClarification(null);
+        }
+      }
+
+      if (requestDaily === undefined && requestTotal === undefined && availableTime.trim()) {
+        if (timeScope === 'total') {
+          requestTotal = availableTime.trim();
+        } else {
+          requestDaily = availableTime.trim();
+        }
+      }
+
       const response = await generateAgentPlan({
-        goal: trimmedGoal,
-        deadline: deadline || undefined,
-        dailyAvailableMinutes: dailyAvailableMinutes || undefined,
+        goal: requestGoal,
+        deadline: requestDeadline,
+        dailyAvailableMinutes: requestDaily,
+        totalAvailableMinutes: requestTotal,
       });
+
+      if (response?.needsClarification && response?.clarificationQuestion) {
+        setPendingClarification({
+          goal: response.context?.goal || requestGoal,
+          deadline: response.context?.deadline || requestDeadline || null,
+          extractedMinutes: response.extractedMinutes,
+        });
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `clarify-${Date.now()}`,
+            role: 'assistant',
+            isSample: false,
+            timestamp: new Date().toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            content: response.clarificationQuestion,
+          },
+        ]);
+        return;
+      }
 
       const plan = response?.plan;
       if (!plan || !Array.isArray(plan.tasks)) {
         throw new Error('Received an unexpected plan format from the server.');
       }
+
+      setPendingClarification(null);
 
       const replyTimestamp = new Date().toLocaleTimeString([], {
         hour: '2-digit',
@@ -233,7 +292,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
             </button>
 
             {showPlanOptions && (
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <label className="space-y-1">
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
                     Deadline (optional)
@@ -249,19 +308,31 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
 
                 <label className="space-y-1">
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
-                    Mins / day (optional)
+                    Time available
                   </span>
                   <input
-                    type="number"
-                    min={15}
-                    max={720}
-                    step={15}
-                    placeholder="e.g. 90"
-                    value={dailyAvailableMinutes}
+                    type="text"
+                    placeholder="e.g. 6 hours, 90 mins"
+                    value={availableTime}
                     disabled={isGenerating}
-                    onChange={(event) => setDailyAvailableMinutes(event.target.value)}
+                    onChange={(event) => setAvailableTime(event.target.value)}
                     className="w-full rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-primary focus:outline-none disabled:opacity-60"
                   />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                    Time scope
+                  </span>
+                  <select
+                    value={timeScope}
+                    disabled={isGenerating}
+                    onChange={(event) => setTimeScope(event.target.value)}
+                    className="w-full rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-primary focus:outline-none disabled:opacity-60"
+                  >
+                    <option value="daily">Per day</option>
+                    <option value="total">Total time</option>
+                  </select>
                 </label>
               </div>
             )}

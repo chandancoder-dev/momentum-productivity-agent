@@ -37,14 +37,47 @@ STRICT RULES:
 - If no deadline is provided, set "deadline" to null. Do NOT invent a deadline.
 - Keep JSON keys and priority values in English; match the user's language for text values when appropriate.`;
 
-function buildUserPrompt({ goal, deadline, dailyAvailableMinutes }) {
+function computeRemainingDays(deadline) {
+  if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const targetUtc = Date.parse(`${deadline}T00:00:00Z`);
+  if (Number.isNaN(targetUtc)) return null;
+  const diffDays = Math.ceil((targetUtc - todayUtc) / 86400000);
+  return diffDays >= 1 ? Math.min(diffDays, 60) : 1;
+}
+
+function buildUserPrompt({
+  goal,
+  deadline,
+  dailyAvailableMinutes,
+  totalAvailableMinutes,
+}) {
   const lines = [`Goal: ${goal}`];
   lines.push(`Deadline: ${deadline || 'Not specified (set deadline to null)'}`);
-  lines.push(
-    dailyAvailableMinutes
-      ? `Daily available time: ${dailyAvailableMinutes} minutes per day (do not exceed this per day)`
-      : 'Daily available time: Not specified (use a sustainable 60 to 120 minutes per day)',
-  );
+
+  if (dailyAvailableMinutes) {
+    lines.push(
+      `Daily available time: ${dailyAvailableMinutes} minutes per day (do not exceed this on any single day)`,
+    );
+  } else if (totalAvailableMinutes) {
+    const remainingDays = computeRemainingDays(deadline);
+    if (remainingDays) {
+      const approxPerDay = Math.max(15, Math.floor(totalAvailableMinutes / remainingDays));
+      lines.push(
+        `TOTAL available time across the entire period before the deadline: ${totalAvailableMinutes} minutes total (NOT per day). Distribute these ${totalAvailableMinutes} minutes realistically across up to ${remainingDays} day(s) (~${approxPerDay} min/day). The SUM of estimatedMinutes across ALL tasks MUST NOT exceed ${totalAvailableMinutes}.`,
+      );
+    } else {
+      lines.push(
+        `TOTAL available time across the entire plan: ${totalAvailableMinutes} minutes total (NOT per day). The SUM of estimatedMinutes across ALL tasks MUST NOT exceed ${totalAvailableMinutes}.`,
+      );
+    }
+  } else {
+    lines.push(
+      'Daily available time: Not specified (use a sustainable 60 to 120 minutes per day)',
+    );
+  }
+
   lines.push('Generate the complete JSON execution plan with all required non-empty fields.');
   return lines.join('\n');
 }
@@ -283,6 +316,7 @@ export async function generateExecutionPlan({
   goal,
   deadline = null,
   dailyAvailableMinutes = null,
+  totalAvailableMinutes = null,
 }) {
   if (!env.sarvamApiKey) {
     throw new AppError(
@@ -295,7 +329,12 @@ export async function generateExecutionPlan({
     { role: 'system', content: SYSTEM_INSTRUCTION },
     {
       role: 'user',
-      content: buildUserPrompt({ goal, deadline, dailyAvailableMinutes }),
+      content: buildUserPrompt({
+        goal,
+        deadline,
+        dailyAvailableMinutes,
+        totalAvailableMinutes,
+      }),
     },
   ];
 

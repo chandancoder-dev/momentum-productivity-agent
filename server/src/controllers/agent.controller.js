@@ -1,5 +1,18 @@
 import { generateExecutionPlan } from '../services/sarvam.service.js';
 import { AppError } from '../utils/appError.js';
+import {
+  extractAvailabilityFromText,
+  formatMinutesLabel,
+  parseDurationToMinutes,
+} from '../utils/duration.js';
+
+const MIN_MINUTES = 15;
+const MAX_DAILY_MINUTES = 720;
+const MAX_TOTAL_MINUTES = 20000;
+
+function hasValue(v) {
+  return v !== undefined && v !== null && v !== '';
+}
 
 function validatePlanInput(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -32,7 +45,7 @@ function validatePlanInput(body) {
   }
 
   let deadline = null;
-  if (body.deadline !== undefined && body.deadline !== null && body.deadline !== '') {
+  if (hasValue(body.deadline)) {
     if (typeof body.deadline !== 'string') {
       throw new AppError('Deadline must be a date string or null.', {
         statusCode: 400,
@@ -59,37 +72,119 @@ function validatePlanInput(body) {
   }
 
   let dailyAvailableMinutes = null;
-  if (
-    body.dailyAvailableMinutes !== undefined &&
-    body.dailyAvailableMinutes !== null &&
-    body.dailyAvailableMinutes !== ''
-  ) {
-    const minutes = Number(body.dailyAvailableMinutes);
-    if (!Number.isInteger(minutes) || minutes < 15 || minutes > 720) {
+  if (hasValue(body.dailyAvailableMinutes)) {
+    const parsed = parseDurationToMinutes(body.dailyAvailableMinutes);
+    if (parsed === null) {
       throw new AppError(
-        'dailyAvailableMinutes must be a whole number between 15 and 720.',
-        {
-          statusCode: 400,
-          code: 'INVALID_INPUT',
-        },
+        'Could not understand the daily available time. Try formats like "90 minutes", "2.5 hours", or "1 hour 30 minutes".',
+        { statusCode: 400, code: 'INVALID_INPUT' },
       );
     }
-    dailyAvailableMinutes = minutes;
+    if (parsed < MIN_MINUTES || parsed > MAX_DAILY_MINUTES) {
+      throw new AppError(
+        `Daily available time must be between ${MIN_MINUTES} minutes and 12 hours (${MAX_DAILY_MINUTES} minutes).`,
+        { statusCode: 400, code: 'INVALID_INPUT' },
+      );
+    }
+    dailyAvailableMinutes = parsed;
   }
 
-  return { goal, deadline, dailyAvailableMinutes };
+  let totalAvailableMinutes = null;
+  if (hasValue(body.totalAvailableMinutes)) {
+    const parsed = parseDurationToMinutes(body.totalAvailableMinutes);
+    if (parsed === null) {
+      throw new AppError(
+        'Could not understand the total available time. Try formats like "6 hours", "2.5 hours", or "90 minutes".',
+        { statusCode: 400, code: 'INVALID_INPUT' },
+      );
+    }
+    if (parsed < MIN_MINUTES || parsed > MAX_TOTAL_MINUTES) {
+      throw new AppError(
+        `Total available time must be between ${MIN_MINUTES} minutes and ${MAX_TOTAL_MINUTES} minutes.`,
+        { statusCode: 400, code: 'INVALID_INPUT' },
+      );
+    }
+    totalAvailableMinutes = parsed;
+  }
+
+  // If neither structured field was explicitly provided, detect natural-language duration in the prompt.
+  if (dailyAvailableMinutes === null && totalAvailableMinutes === null) {
+    const extracted = extractAvailabilityFromText(goal);
+    if (extracted) {
+      if (extracted.scope === 'daily') {
+        if (extracted.minutes < MIN_MINUTES || extracted.minutes > MAX_DAILY_MINUTES) {
+          throw new AppError(
+            `Daily available time must be between ${MIN_MINUTES} minutes and 12 hours (${MAX_DAILY_MINUTES} minutes).`,
+            { statusCode: 400, code: 'INVALID_INPUT' },
+          );
+        }
+        dailyAvailableMinutes = extracted.minutes;
+      } else if (extracted.scope === 'total') {
+        if (extracted.minutes < MIN_MINUTES || extracted.minutes > MAX_TOTAL_MINUTES) {
+          throw new AppError(
+            `Total available time must be between ${MIN_MINUTES} minutes and ${MAX_TOTAL_MINUTES} minutes.`,
+            { statusCode: 400, code: 'INVALID_INPUT' },
+          );
+        }
+        totalAvailableMinutes = extracted.minutes;
+      } else if (extracted.scope === 'ambiguous') {
+        const label = formatMinutesLabel(extracted.minutes);
+        return {
+          needsClarification: true,
+          clarificationQuestion: `Just to make sure I build a realistic schedule — do you mean ${label} total across your whole prep period, or ${label} per day?`,
+          extractedMinutes: extracted.minutes,
+          detectedScope: 'ambiguous',
+          goal,
+          deadline,
+          dailyAvailableMinutes: null,
+          totalAvailableMinutes: null,
+        };
+      }
+    }
+  }
+
+  return {
+    needsClarification: false,
+    goal,
+    deadline,
+    dailyAvailableMinutes,
+    totalAvailableMinutes,
+  };
 }
 
 export async function createAgentPlan(req, res, next) {
   try {
     const input = validatePlanInput(req.body);
-    const result = await generateExecutionPlan(input);
+
+    if (input.needsClarification) {
+      return res.status(200).json({
+        needsClarification: true,
+        clarificationQuestion: input.clarificationQuestion,
+        extractedMinutes: input.extractedMinutes,
+        detectedScope: input.detectedScope,
+        context: {
+          goal: input.goal,
+          deadline: input.deadline,
+          dailyAvailableMinutes: null,
+          totalAvailableMinutes: null,
+        },
+      });
+    }
+
+    const result = await generateExecutionPlan({
+      goal: input.goal,
+      deadline: input.deadline,
+      dailyAvailableMinutes: input.dailyAvailableMinutes,
+      totalAvailableMinutes: input.totalAvailableMinutes,
+    });
 
     return res.status(200).json({
       plan: result.plan,
       meta: {
         model: result.model,
         generatedAt: result.generatedAt,
+        dailyAvailableMinutes: input.dailyAvailableMinutes,
+        totalAvailableMinutes: input.totalAvailableMinutes,
       },
     });
   } catch (error) {
