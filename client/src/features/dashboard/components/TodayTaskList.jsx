@@ -14,6 +14,8 @@ export function TodayTaskList({
   goals = [],
   defaultGoalId = '',
   onToggleTask,
+  onDeleteTask,
+  deletingTaskIds = new Set(),
   onCreateTask,
   error = '',
   showFilters = false,
@@ -156,7 +158,15 @@ export function TodayTaskList({
 
       {visibleTasks.length ? (
         <ul className="mt-3.5 space-y-2">
-          {visibleTasks.map((task) => <TaskItem key={task.id} task={task} onToggle={onToggleTask} />)}
+          {visibleTasks.map((task) => (
+            <TaskItem
+              key={task.id}
+              task={task}
+              onToggle={onToggleTask}
+              onDelete={onDeleteTask}
+              isDeleting={deletingTaskIds.has(task.id)}
+            />
+          ))}
         </ul>
       ) : (
         <div className="mt-3 rounded-xl border border-dashed border-border-strong bg-canvas px-4 py-5 text-center">

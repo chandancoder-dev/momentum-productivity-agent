@@ -169,6 +169,13 @@ export async function completeTask(id, options = {}) {
   return response.task;
 }
 
+export async function deleteTask(id, options = {}) {
+  return apiRequest(`/api/tasks/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    ...options,
+  });
+}
+
 export async function getPlans(options = {}) {
   const response = await apiRequest('/api/plans', options);
   return response.plans || [];
@@ -177,6 +184,13 @@ export async function getPlans(options = {}) {
 export async function getPlan(id, options = {}) {
   const response = await apiRequest(`/api/plans/${encodeURIComponent(id)}`, options);
   return response.plan;
+}
+
+export async function deletePlan(id, options = {}) {
+  return apiRequest(`/api/plans/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    ...options,
+  });
 }
 
 /**

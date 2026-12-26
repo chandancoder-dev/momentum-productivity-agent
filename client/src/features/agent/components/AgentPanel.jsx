@@ -3,9 +3,10 @@ import {
   CloseIcon,
   LoaderIcon,
   SparklesIcon,
+  TrashIcon,
 } from '../../../components/Icons.jsx';
 import { useVoiceInput } from '../../../hooks/useVoiceInput.js';
-import { generateAgentPlan, getPlan, getPlans } from '../../../services/api.js';
+import { deletePlan, generateAgentPlan, getPlan, getPlans } from '../../../services/api.js';
 import {
   INITIAL_AGENT_MESSAGES,
   SUGGESTED_PROMPTS,
@@ -14,7 +15,7 @@ import { AgentInput } from './AgentInput.jsx';
 import { AgentMessage } from './AgentMessage.jsx';
 import { SuggestedPrompts } from './SuggestedPrompts.jsx';
 
-export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
+export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanDeleted }) {
   const [messages, setMessages] = useState(INITIAL_AGENT_MESSAGES);
   const [hasUserSentMessage, setHasUserSentMessage] = useState(false);
   const [draft, setDraft] = useState('');
@@ -28,9 +29,13 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
   const [isLoadingPlans, setIsLoadingPlans] = useState(true);
   const [plansError, setPlansError] = useState('');
   const [openingPlanId, setOpeningPlanId] = useState('');
+  const [deletingPlanId, setDeletingPlanId] = useState('');
+  const [selectedSavedPlanId, setSelectedSavedPlanId] = useState('');
+  const [plansNotice, setPlansNotice] = useState('');
 
   const scrollContainerRef = useRef(null);
   const inputRef = useRef(null);
+  const savedPlansRequestRef = useRef(0);
   const isNearBottomRef = useRef(true);
   const shouldForceScrollRef = useRef(false);
 
@@ -41,14 +46,18 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
   const voice = useVoiceInput({ onTranscriptReady: handleTranscriptReady });
 
   const loadSavedPlans = useCallback(async () => {
+    const requestId = ++savedPlansRequestRef.current;
     setIsLoadingPlans(true);
     setPlansError('');
     try {
-      setSavedPlans(await getPlans());
+      const plans = await getPlans();
+      if (requestId === savedPlansRequestRef.current) setSavedPlans(plans);
     } catch (error) {
-      setPlansError(error?.message || 'Could not load your saved plans.');
+      if (requestId === savedPlansRequestRef.current) {
+        setPlansError(error?.message || 'Could not load your saved plans.');
+      }
     } finally {
-      setIsLoadingPlans(false);
+      if (requestId === savedPlansRequestRef.current) setIsLoadingPlans(false);
     }
   }, []);
 
@@ -92,9 +101,13 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
   };
 
   const handleOpenSavedPlan = async (planId) => {
+    if (deletingPlanId === planId) return;
     setOpeningPlanId(planId);
+    setPlansError('');
+    setPlansNotice('');
     try {
       const plan = await getPlan(planId);
+      setSelectedSavedPlanId(planId);
       shouldForceScrollRef.current = true;
       setMessages((previous) => [
         ...previous,
@@ -111,6 +124,50 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
       setPlansError(error?.message || 'Could not open this saved plan.');
     } finally {
       setOpeningPlanId('');
+    }
+  };
+
+  const handleDeleteSavedPlan = async (plan) => {
+    if (!plan?._id || deletingPlanId) return;
+    const confirmed = window.confirm(
+      `Delete “${plan.planTitle}” and its tasks? Its goal will be removed only if no other saved plan uses it.`,
+    );
+    if (!confirmed) return;
+
+    setDeletingPlanId(plan._id);
+    setPlansError('');
+    setPlansNotice('');
+    try {
+      await deletePlan(plan._id);
+      savedPlansRequestRef.current += 1;
+      setIsLoadingPlans(false);
+      setSavedPlans((current) => current.filter((item) => item._id !== plan._id));
+      const isCurrentlyOpen = selectedSavedPlanId === plan._id;
+      if (isCurrentlyOpen || messages.some((message) => message.plan?._id === plan._id)) {
+        if (isCurrentlyOpen) setSelectedSavedPlanId('');
+        shouldForceScrollRef.current = true;
+        setMessages((current) => [
+          ...current.filter((message) => message.plan?._id !== plan._id),
+          ...(isCurrentlyOpen
+            ? [{
+                id: `deleted-plan-${plan._id}-${Date.now()}`,
+                role: 'assistant',
+                isSample: false,
+                timestamp: new Date().toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+                content: 'That saved plan was deleted. Choose another saved plan or create a new one.',
+              }]
+            : []),
+        ]);
+      }
+      setPlansNotice('Saved plan deleted.');
+      await onPlanDeleted?.();
+    } catch (error) {
+      setPlansError(error?.message || 'Could not delete this saved plan. Please try again.');
+    } finally {
+      setDeletingPlanId('');
     }
   };
 
@@ -225,6 +282,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
           model: response?.meta?.model || 'sarvam-105b',
         },
       ]);
+      setSelectedSavedPlanId(plan._id || '');
       setSavedPlans((previous) => [plan, ...previous.filter((item) => item._id !== plan._id)]);
       onPlanSaved?.(response);
     } catch (error) {
@@ -296,43 +354,87 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
           </button>
         </div>
 
-        {/* Independent scrolling message list */}
+        <section
+          className="shrink-0 border-b border-border-subtle bg-surface-subtle/40 px-3 py-2 sm:px-4"
+          aria-label="Saved AI plans"
+        >
+          <div className="flex h-7 items-center justify-between gap-3">
+            <h3 className="text-xs font-bold text-ink">Saved plans</h3>
+            <button
+              type="button"
+              onClick={loadSavedPlans}
+              disabled={isLoadingPlans || Boolean(deletingPlanId)}
+              className="shrink-0 text-[10px] font-semibold text-primary-deep disabled:opacity-50"
+            >
+              {isLoadingPlans ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
+          {plansError ? (
+            <p className="truncate pb-1 text-[11px] text-[#a13b24]" role="alert" title={plansError}>
+              {plansError}
+            </p>
+          ) : savedPlans.length > 0 ? (
+            <div className="scroll-region flex gap-2 overflow-x-auto pb-1">
+              {savedPlans.slice(0, 8).map((plan) => (
+                <div
+                  key={plan._id}
+                  className={`flex min-w-[174px] max-w-[225px] items-center gap-1 rounded-lg border bg-surface pl-2.5 pr-1 transition-colors ${
+                    selectedSavedPlanId === plan._id
+                      ? 'border-primary/60'
+                      : 'border-border-subtle hover:border-primary'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={openingPlanId === plan._id || deletingPlanId === plan._id}
+                    onClick={() => handleOpenSavedPlan(plan._id)}
+                    aria-current={selectedSavedPlanId === plan._id ? 'true' : undefined}
+                    className="min-w-0 flex-1 py-1.5 text-left disabled:opacity-60"
+                  >
+                    <span className="block truncate text-[11px] font-semibold text-ink">
+                      {plan.planTitle}
+                    </span>
+                    <span className="block text-[10px] leading-tight text-ink-muted">
+                      {openingPlanId === plan._id
+                        ? 'Opening…'
+                        : new Date(plan.generatedAt).toLocaleDateString()}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSavedPlan(plan)}
+                    disabled={Boolean(deletingPlanId) || openingPlanId === plan._id}
+                    aria-label={
+                      deletingPlanId === plan._id
+                        ? `Deleting ${plan.planTitle}`
+                        : `Delete saved plan ${plan.planTitle}`
+                    }
+                    title={deletingPlanId === plan._id ? 'Deleting plan…' : 'Delete saved plan'}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-peach-soft hover:text-[#b8442a] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-50"
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="pb-1 text-[11px] text-ink-secondary">
+              {isLoadingPlans ? 'Loading saved plans…' : 'Your generated plans will be saved here.'}
+            </p>
+          )}
+          {plansNotice && !plansError && (
+            <p className="truncate pt-0.5 text-[10px] text-primary-deep" role="status">
+              {plansNotice}
+            </p>
+          )}
+        </section>
+
+        {/* Conversation history uses the remaining panel height and scrolls independently. */}
         <div
           ref={scrollContainerRef}
           onScroll={handleMessagesScroll}
-          className="scroll-region min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5"
+          className="scroll-region min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-5"
         >
-          <section className="rounded-xl border border-border-subtle bg-surface-subtle/60 p-3" aria-label="Saved AI plans">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-bold text-ink">Saved plans</h3>
-              <button type="button" onClick={loadSavedPlans} disabled={isLoadingPlans} className="text-[10px] font-semibold text-primary-deep disabled:opacity-50">
-                {isLoadingPlans ? 'Loading…' : 'Refresh'}
-              </button>
-            </div>
-            {plansError && <p className="mt-2 text-[11px] text-[#a13b24]" role="alert">{plansError}</p>}
-            {!isLoadingPlans && !plansError && savedPlans.length === 0 && (
-              <p className="mt-1.5 text-[11px] text-ink-secondary">Your generated plans will be saved here.</p>
-            )}
-            {savedPlans.length > 0 && (
-              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-                {savedPlans.slice(0, 8).map((plan) => (
-                  <button
-                    key={plan._id}
-                    type="button"
-                    disabled={openingPlanId === plan._id}
-                    onClick={() => handleOpenSavedPlan(plan._id)}
-                    className="min-w-[150px] max-w-[210px] rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-left transition-colors hover:border-primary disabled:opacity-60"
-                  >
-                    <span className="block truncate text-[11px] font-semibold text-ink">{plan.planTitle}</span>
-                    <span className="mt-0.5 block text-[10px] text-ink-muted">
-                      {openingPlanId === plan._id ? 'Opening…' : new Date(plan.generatedAt).toLocaleDateString()}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
-
           {messages.map((message) => (
             <AgentMessage key={message.id} message={message} />
           ))}
@@ -368,7 +470,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
             </button>
 
             {showPlanOptions && (
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <label className="space-y-1">
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
                     Deadline (optional)

@@ -6,7 +6,7 @@ import {
   MicIcon,
   SendIcon,
   StopIcon,
-} from '../../../components/Icons.jsx';
+} from "../../../components/Icons.jsx";
 
 export function AgentInput({
   value,
@@ -28,15 +28,15 @@ export function AgentInput({
     resetVoiceState,
   } = voice;
 
-  const isRecording = status === 'recording';
-  const isStopped = status === 'stopped';
-  const isProcessing = status === 'transcribing';
-  const isReady = status === 'ready';
-  const isError = status === 'error';
+  const isRecording = status === "recording";
+  const isStopped = status === "stopped";
+  const isProcessing = status === "transcribing";
+  const isReady = status === "ready";
+  const isError = status === "error";
 
   const handleKeyDown = (event) => {
     if (
-      event.key === 'Enter' &&
+      event.key === "Enter" &&
       !event.shiftKey &&
       !isRecording &&
       !isProcessing &&
@@ -88,10 +88,14 @@ export function AgentInput({
       )}
 
       {isStopped && (
-        <div role="status" aria-live="polite" className="rounded-xl border border-mint-soft bg-mint-pale px-3 py-2 text-xs text-primary-deep">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-mint-soft bg-mint-pale px-3 py-2 text-xs text-primary-deep"
+        >
           {recordingLimitReached
-            ? 'Recording limit reached at 00:30. Transcription is starting...'
-            : 'Recording stopped. Preparing transcription...'}
+            ? "Recording limit reached at 00:30. Transcription is starting..."
+            : "Recording stopped. Preparing transcription..."}
         </div>
       )}
 
@@ -115,7 +119,8 @@ export function AgentInput({
           <div className="flex items-center gap-2">
             <CheckIcon className="h-3.5 w-3.5 text-primary" />
             <span>
-              Transcript ready{languageCode ? ` · ${languageCode}` : ''} — review or edit before sending.
+              Transcript ready{languageCode ? ` · ${languageCode}` : ""} —
+              review or edit before sending.
             </span>
           </div>
           <button
@@ -156,23 +161,23 @@ export function AgentInput({
           disabled={isStopped || isProcessing || isLoading}
           title={
             isRecording
-              ? 'Stop recording'
+              ? "Stop recording"
               : isProcessing || isStopped
-                ? 'Transcribing audio'
-                : 'Voice input with Saaras V4'
+                ? "Transcribing audio"
+                : "Voice input with Saaras V4"
           }
           aria-label={
             isRecording
-              ? 'Stop voice recording'
+              ? "Stop voice recording"
               : isProcessing || isStopped
-                ? 'Processing voice input'
-                : 'Start voice recording'
+                ? "Processing voice input"
+                : "Start voice recording"
           }
           aria-pressed={isRecording}
           className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
             isRecording
-              ? 'border-coral bg-coral text-white hover:bg-coral-hover'
-              : 'border-mint-soft bg-mint-pale text-primary-deep hover:bg-mint-soft'
+              ? "border-coral bg-coral text-white hover:bg-coral-hover"
+              : "border-mint-soft bg-mint-pale text-primary-deep hover:bg-mint-soft"
           }`}
         >
           {isRecording ? (
@@ -187,8 +192,8 @@ export function AgentInput({
         <div
           className={`flex flex-1 items-center gap-2 rounded-xl border bg-surface px-3 py-1.5 transition-colors ${
             isRecording
-              ? 'border-coral/50'
-              : 'border-border-subtle focus-within:border-primary'
+              ? "border-coral/50"
+              : "border-border-subtle focus-within:border-primary"
           }`}
         >
           <textarea
@@ -200,21 +205,27 @@ export function AgentInput({
             onKeyDown={handleKeyDown}
             placeholder={
               isRecording
-                ? 'Recording voice input...'
+                ? "Recording voice input..."
                 : isProcessing || isStopped
-                  ? 'Processing audio...'
+                  ? "Processing audio..."
                   : isLoading
-                    ? 'Generating your plan...'
-                    : 'Ask Momentum anything...'
+                    ? "Generating your plan..."
+                    : "Ask Momentum anything..."
             }
             aria-label="Ask Momentum anything"
-            className="max-h-24 min-h-[30px] flex-1 resize-none bg-transparent py-1 text-sm text-ink placeholder:text-ink-muted focus:outline-none disabled:opacity-60"
+            className="max-h-24 min-h-[44px] flex-1 resize-none bg-transparent py-1.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none disabled:opacity-60"
           />
 
           <button
             type="submit"
-            disabled={!value.trim() || isRecording || isStopped || isProcessing || isLoading}
-            aria-label={isLoading ? 'Generating plan' : 'Send message'}
+            disabled={
+              !value.trim() ||
+              isRecording ||
+              isStopped ||
+              isProcessing ||
+              isLoading
+            }
+            aria-label={isLoading ? "Generating plan" : "Send message"}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white transition-colors hover:bg-primary-deep disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isLoading ? (

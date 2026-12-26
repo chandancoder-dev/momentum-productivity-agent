@@ -1,4 +1,4 @@
-import { CheckIcon, ClockIcon } from '../../../components/Icons.jsx';
+import { CheckIcon, ClockIcon, TrashIcon } from '../../../components/Icons.jsx';
 
 const PRIORITY_STYLES = {
   High: 'bg-peach-soft text-[#b8442a] border-coral/25',
@@ -12,7 +12,7 @@ const STATUS_STYLES = {
   Pending: 'text-ink-muted',
 };
 
-export function TaskItem({ task, onToggle }) {
+export function TaskItem({ task, onToggle, onDelete, isDeleting = false }) {
   const priorityClass = PRIORITY_STYLES[task.priority] || PRIORITY_STYLES.Medium;
   const statusClass = STATUS_STYLES[task.status] || STATUS_STYLES.Pending;
 
@@ -49,11 +49,23 @@ export function TaskItem({ task, onToggle }) {
           >
             {task.title}
           </button>
-          <span
-            className={`inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${priorityClass}`}
-          >
-            {task.priority}
-          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${priorityClass}`}
+            >
+              {task.priority}
+            </span>
+            <button
+              type="button"
+              onClick={() => onDelete(task.id)}
+              disabled={isDeleting}
+              aria-label={isDeleting ? `Deleting ${task.title}` : `Delete ${task.title}`}
+              title={isDeleting ? 'Deleting task…' : 'Delete task'}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-peach-soft hover:text-[#b8442a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait disabled:opacity-50"
+            >
+              <TrashIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">

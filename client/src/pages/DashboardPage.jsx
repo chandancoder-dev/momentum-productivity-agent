@@ -12,6 +12,7 @@ import { useFocusTimer } from '../hooks/useFocusTimer.js';
 import {
   completeTask,
   createTask,
+  deleteTask,
   getGoals,
   getTasks,
   updateTask,
@@ -48,6 +49,7 @@ export function DashboardPage() {
   const [loadError, setLoadError] = useState('');
   const [mutationError, setMutationError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [deletingTaskIds, setDeletingTaskIds] = useState(() => new Set());
   const [agentFocusTrigger, setAgentFocusTrigger] = useState(0);
   const hasLoadedRef = useRef(false);
   const backendHealth = useBackendHealth();
@@ -142,8 +144,41 @@ export function DashboardPage() {
     }
   };
 
+  const handleDeleteTask = async (taskId) => {
+    const task = tasks.find((item) => item.id === taskId);
+    if (!task || deletingTaskIds.has(taskId)) return;
+    if (
+      !window.confirm(
+        `Delete “${task.title}”? The associated goal and saved plan will remain.`,
+      )
+    ) {
+      return;
+    }
+
+    setDeletingTaskIds((current) => new Set(current).add(taskId));
+    setMutationError('');
+    setFeedback('');
+    try {
+      await deleteTask(taskId);
+      setTasks((current) => current.filter((item) => item.id !== taskId));
+      setFeedback('Task deleted.');
+    } catch (error) {
+      setMutationError(error?.message || 'Could not delete this task. Please try again.');
+    } finally {
+      setDeletingTaskIds((current) => {
+        const next = new Set(current);
+        next.delete(taskId);
+        return next;
+      });
+    }
+  };
+
   const handlePlanSaved = async (response) => {
     await loadWorkspace(response?.meta?.goalId);
+  };
+
+  const handlePlanDeleted = async () => {
+    await loadWorkspace(activeGoalId);
   };
 
   const handleStartFocus = () => {
@@ -159,6 +194,7 @@ export function DashboardPage() {
       backendHealth={backendHealth}
       agentFocusTrigger={agentFocusTrigger}
       onPlanSaved={handlePlanSaved}
+      onPlanDeleted={handlePlanDeleted}
     >
       {isLoading ? (
         <section className="card-soft rounded-2xl p-6" role="status" aria-live="polite">
@@ -227,6 +263,8 @@ export function DashboardPage() {
                 goals={goals}
                 defaultGoalId={activeGoal?._id || ''}
                 onToggleTask={handleToggleTask}
+                onDeleteTask={handleDeleteTask}
+                deletingTaskIds={deletingTaskIds}
                 onCreateTask={handleCreateTask}
                 error={mutationError}
                 showFilters={activeNav === 'tasks'}
