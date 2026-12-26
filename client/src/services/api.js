@@ -1,3 +1,5 @@
+import { parseDurationToMinutes } from '../utils/duration.js';
+
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 
 // In development, empty base URL uses Vite's /api proxy to http://localhost:5000.
@@ -107,12 +109,47 @@ export function checkBackendHealth(options) {
 
 /**
  * Submits a natural-language goal to Sarvam 105B via the Express backend.
+ * Converts natural-language durations into integer minutes before sending.
  */
-export function generateAgentPlan({ goal, deadline, dailyAvailableMinutes }, options = {}) {
+export function generateAgentPlan(
+  { goal, deadline, dailyAvailableMinutes, totalAvailableMinutes },
+  options = {},
+) {
   const payload = { goal };
   if (deadline) payload.deadline = deadline;
-  if (dailyAvailableMinutes) {
-    payload.dailyAvailableMinutes = Number(dailyAvailableMinutes);
+
+  if (
+    dailyAvailableMinutes !== undefined &&
+    dailyAvailableMinutes !== null &&
+    dailyAvailableMinutes !== ''
+  ) {
+    const parsedDaily = parseDurationToMinutes(dailyAvailableMinutes);
+    if (parsedDaily === null) {
+      return Promise.reject(
+        new ApiError(
+          'Could not understand the daily available time. Try "90 minutes", "2.5 hours", or "1 hour 30 minutes".',
+          { status: 400, code: 'INVALID_DURATION' },
+        ),
+      );
+    }
+    payload.dailyAvailableMinutes = parsedDaily;
+  }
+
+  if (
+    totalAvailableMinutes !== undefined &&
+    totalAvailableMinutes !== null &&
+    totalAvailableMinutes !== ''
+  ) {
+    const parsedTotal = parseDurationToMinutes(totalAvailableMinutes);
+    if (parsedTotal === null) {
+      return Promise.reject(
+        new ApiError(
+          'Could not understand the total available time. Try "6 hours", "2.5 hours", or "90 minutes".',
+          { status: 400, code: 'INVALID_DURATION' },
+        ),
+      );
+    }
+    payload.totalAvailableMinutes = parsedTotal;
   }
 
   return apiRequest('/api/agent/plan', {
