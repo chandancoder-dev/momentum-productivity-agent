@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { getPlan, listPlans } from '../controllers/plan.controller.js';
+import { deletePlan, getPlan, listPlans } from '../controllers/plan.controller.js';
 
 const router = Router();
 
 router.get('/', listPlans);
-router.get('/:id', getPlan);
+router.route('/:id').get(getPlan).delete(deletePlan);
 
 export default router;

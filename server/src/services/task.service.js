@@ -142,7 +142,40 @@ export async function completeTask(id) {
 
 export async function deleteTask(id) {
   validateId(id);
+  const topologyType = mongoose.connection.getClient().topology?.description?.type;
+  const supportsTransactions =
+    topologyType === 'ReplicaSetWithPrimary' ||
+    topologyType === 'Sharded' ||
+    topologyType === 'LoadBalanced';
+
+  if (supportsTransactions) {
+    const session = await mongoose.startSession();
+    try {
+      let deletedTask;
+      await session.withTransaction(async () => {
+        deletedTask = await Task.findById(id).session(session);
+        if (!deletedTask) {
+          throw new AppError('Task not found.', { statusCode: 404, code: 'TASK_NOT_FOUND' });
+        }
+        if (deletedTask.associatedPlan) {
+          await Plan.updateOne(
+            { _id: deletedTask.associatedPlan },
+            { $pull: { tasks: deletedTask._id } },
+            { session },
+          );
+        }
+        await Task.deleteOne({ _id: deletedTask._id }, { session });
+      });
+      return deletedTask;
+    } finally {
+      await session.endSession();
+    }
+  }
+
   const task = await Task.findByIdAndDelete(id);
   if (!task) throw new AppError('Task not found.', { statusCode: 404, code: 'TASK_NOT_FOUND' });
+  if (task.associatedPlan) {
+    await Plan.updateOne({ _id: task.associatedPlan }, { $pull: { tasks: task._id } });
+  }
   return task;
 }

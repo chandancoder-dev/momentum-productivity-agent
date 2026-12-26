@@ -222,3 +222,88 @@ export async function getPlan(id) {
   if (!plan) throw new AppError('Plan not found.', { statusCode: 404, code: 'PLAN_NOT_FOUND' });
   return toPlanResponse(plan);
 }
+
+async function deletePlanDocuments(id, session) {
+  let planQuery = Plan.findById(id);
+  if (session) planQuery = planQuery.session(session);
+  const plan = await planQuery;
+  if (!plan) {
+    throw new AppError('Plan not found.', { statusCode: 404, code: 'PLAN_NOT_FOUND' });
+  }
+
+  const referencedTaskIds = new Set(plan.tasks.map((taskId) => String(taskId)));
+  const relatedTasksQuery = Task.find({
+    $or: [{ associatedPlan: plan._id }, { _id: { $in: [...referencedTaskIds] } }],
+  }).select('_id associatedPlan associatedGoal');
+  if (session) relatedTasksQuery.session(session);
+  const relatedTasks = await relatedTasksQuery;
+  const planId = String(plan._id);
+  const goalId = plan.associatedGoal ? String(plan.associatedGoal) : null;
+  const taskIds = relatedTasks
+    .filter((task) => {
+      const taskPlanId = task.associatedPlan ? String(task.associatedPlan) : null;
+      const taskGoalId = task.associatedGoal ? String(task.associatedGoal) : null;
+      if (taskPlanId === planId) return true;
+      return (
+        referencedTaskIds.has(String(task._id)) &&
+        !taskPlanId &&
+        (!goalId || !taskGoalId || taskGoalId === goalId)
+      );
+    })
+    .map((task) => task._id);
+
+  const options = session ? { session } : {};
+  const taskResult = taskIds.length
+    ? await Task.deleteMany({ _id: { $in: taskIds } }, options)
+    : { deletedCount: 0 };
+  const planResult = await Plan.deleteOne({ _id: plan._id }, options);
+  if (planResult.deletedCount !== 1) {
+    throw new AppError('Plan not found.', { statusCode: 404, code: 'PLAN_NOT_FOUND' });
+  }
+
+  let deletedGoal = false;
+  if (plan.associatedGoal) {
+    let otherPlanQuery = Plan.exists({
+      _id: { $ne: plan._id },
+      associatedGoal: plan.associatedGoal,
+    });
+    if (session) otherPlanQuery = otherPlanQuery.session(session);
+    if (!(await otherPlanQuery)) {
+      const goalResult = await Goal.deleteOne({ _id: plan.associatedGoal }, options);
+      deletedGoal = goalResult.deletedCount === 1;
+    }
+  }
+
+  return {
+    planId,
+    deletedTasks: taskResult.deletedCount,
+    deletedGoal,
+  };
+}
+
+export async function deletePlan(id) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw new AppError('Plan ID must be a valid MongoDB ObjectId.', {
+      statusCode: 400,
+      code: 'INVALID_ID',
+    });
+  }
+
+  const topologyType = mongoose.connection.getClient().topology?.description?.type;
+  const transactionsSupported =
+    topologyType === 'ReplicaSetWithPrimary' ||
+    topologyType === 'Sharded' ||
+    topologyType === 'LoadBalanced';
+  if (!transactionsSupported) return deletePlanDocuments(id);
+
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      result = await deletePlanDocuments(id, session);
+    });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+}

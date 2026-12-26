@@ -162,6 +162,17 @@ export function CheckIcon(props) {
   );
 }
 
+export function TrashIcon(props) {
+  return (
+    <IconBase {...props}>
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="m19 6-1 14H6L5 6" />
+      <path d="M10 11v5M14 11v5" />
+    </IconBase>
+  );
+}
+
 export function CalendarIcon(props) {
   return (
     <IconBase {...props}>
