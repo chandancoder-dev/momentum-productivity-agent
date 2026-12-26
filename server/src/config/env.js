@@ -14,4 +14,7 @@ export const env = {
   sarvamEndpoint: 'https://api.sarvam.ai/v2/chat/completions',
   sarvamTimeoutMs:
     Number.isFinite(parsedTimeout) && parsedTimeout >= 5000 ? parsedTimeout : 60000,
+  sarvamSttModelId: process.env.SARVAM_STT_MODEL_ID?.trim() || 'saaras:v4',
+  sarvamSttTimeoutMs:
+    Number.isFinite(parsedTimeout) && parsedTimeout >= 5000 ? parsedTimeout : 60000,
 };
