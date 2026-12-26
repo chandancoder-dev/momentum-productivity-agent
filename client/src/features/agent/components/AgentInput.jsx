@@ -141,7 +141,9 @@ export function AgentInput({
         >
           <div className="flex items-start gap-2">
             <AlertCircleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-coral" />
-            <span>{errorMessage}</span>
+            <div className="min-w-0">
+              <span>{errorMessage}</span>
+            </div>
           </div>
           <button
             type="button"

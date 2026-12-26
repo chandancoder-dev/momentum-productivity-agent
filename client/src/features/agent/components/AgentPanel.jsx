@@ -298,8 +298,10 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
             minute: '2-digit',
           }),
           content:
-            error?.message ||
-            'Unable to reach the Momentum planning API. Make sure the backend server is running.',
+            error?.status === 500 || /^Request failed \(500\b/.test(error?.message || '')
+              ? 'Momentum could not create your plan right now. Please try again in a moment.'
+              : error?.message ||
+                'Unable to reach the Momentum planning API. Make sure the backend server is running.',
         },
       ]);
     } finally {
