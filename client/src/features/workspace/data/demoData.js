@@ -84,7 +84,6 @@ export const INITIAL_AGENT_MESSAGES = [
     role: 'assistant',
     isSample: false,
     timestamp: 'Ready',
-    content:
-      "Hi Chandan! Tell me a goal or exam you're working toward, and I'll generate a clear, day-by-day execution plan.",
+    content: 'Hi Chandan! How can I help you today?',
   },
 ];

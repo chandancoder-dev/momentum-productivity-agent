@@ -8,6 +8,7 @@ export const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  mongodbUri: process.env.MONGODB_URI?.trim() || '',
   sarvamApiKey: process.env.SARVAM_API_KEY?.trim() || '',
   sarvamModelId: process.env.SARVAM_MODEL_ID?.trim() || 'sarvam-105b',
   sarvamEndpoint: 'https://api.sarvam.ai/v2/chat/completions',
