@@ -1,11 +1,16 @@
-import { CalendarIcon, TargetIcon } from '../../../components/Icons.jsx';
-import { StackedBooksIllustration } from '../../../components/Illustrations.jsx';
+import { CalendarIcon, TargetIcon } from "../../../components/Icons.jsx";
+import { StackedBooksIllustration } from "../../../components/Illustrations.jsx";
 
-export function ActiveGoalCard({ goal, completedCount, totalCount, progressPercent }) {
+export function ActiveGoalCard({
+  goal,
+  completedCount,
+  totalCount,
+  progressPercent,
+}) {
   return (
     <section
       aria-labelledby="active-goal-heading"
-      className="relative overflow-hidden rounded-2xl border border-lavender bg-gradient-to-br from-lavender via-[#f6f4ff] to-blue-pale p-5 shadow-2xs"
+      className="relative overflow-hidden rounded-2xl border border-lavender bg-linear-to-br from-lavender via-[#f6f4ff] to-blue-pale p-5 shadow-2xs"
     >
       <div className="relative z-10 flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 pr-2">
@@ -38,7 +43,9 @@ export function ActiveGoalCard({ goal, completedCount, totalCount, progressPerce
             style={{ width: `${progressPercent}%` }}
           />
         </div>
-        <span className="text-sm font-bold tabular-nums text-ink">{progressPercent}%</span>
+        <span className="text-sm font-bold tabular-nums text-ink">
+          {progressPercent}%
+        </span>
       </div>
 
       <div className="relative z-10 mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">

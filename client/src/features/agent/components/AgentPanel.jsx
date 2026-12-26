@@ -235,7 +235,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
                   }`}
                 />
                 <span>
-                  {isGenerating ? 'Creating your plan...' : 'Powered by Sarvam 105B'}
+                  {isGenerating ? 'Creating your plan...' : 'Ready'}
                 </span>
               </p>
             </div>
