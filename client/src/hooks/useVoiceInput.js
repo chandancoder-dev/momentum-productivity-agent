@@ -3,13 +3,17 @@ import { transcribeAudio } from '../services/voiceService.js';
 
 /**
  * Manages browser microphone capture and voice transcription UI states.
- * States: 'idle' | 'recording' | 'processing' | 'ready' | 'error'.
+ * States: 'idle' | 'recording' | 'stopped' | 'transcribing' | 'ready' | 'error'.
  */
+const MAX_RECORDING_SECONDS = 30;
+
 export function useVoiceInput({ onTranscriptReady } = {}) {
   const [status, setStatus] = useState('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState(null);
   const [lastAudioMeta, setLastAudioMeta] = useState(null);
+  const [languageCode, setLanguageCode] = useState(null);
+  const [recordingLimitReached, setRecordingLimitReached] = useState(false);
 
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
@@ -17,6 +21,7 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
   const timerRef = useRef(null);
   const elapsedRef = useRef(0);
   const cancelledRef = useRef(false);
+  const recordingFailedRef = useRef(false);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -46,6 +51,8 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
   const startRecording = useCallback(async () => {
     setErrorMessage(null);
     setLastAudioMeta(null);
+    setLanguageCode(null);
+    setRecordingLimitReached(false);
 
     if (
       typeof navigator === 'undefined' ||
@@ -62,10 +69,18 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
       streamRef.current = stream;
       chunksRef.current = [];
       cancelledRef.current = false;
+      recordingFailedRef.current = false;
       elapsedRef.current = 0;
       setElapsedSeconds(0);
 
-      const recorder = new MediaRecorder(stream);
+      const supportedTypes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/mp4',
+      ];
+      const mimeType = supportedTypes.find((type) => MediaRecorder.isTypeSupported?.(type));
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
@@ -74,29 +89,46 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
         }
       };
 
+      recorder.onerror = () => {
+        recordingFailedRef.current = true;
+        cancelledRef.current = true;
+        clearTimer();
+        stopTracks();
+        chunksRef.current = [];
+        setStatus('error');
+        setErrorMessage('The microphone recording failed. Please try again.');
+      };
+
       recorder.onstop = async () => {
         clearTimer();
         stopTracks();
 
         if (cancelledRef.current) {
           chunksRef.current = [];
-          setStatus('idle');
-          setElapsedSeconds(0);
+          if (recordingFailedRef.current) {
+            setStatus('error');
+          } else {
+            setStatus('idle');
+            setElapsedSeconds(0);
+          }
           return;
         }
 
         const durationSeconds = elapsedRef.current;
-        const mimeType = recorder.mimeType || 'audio/webm';
-        const audioBlob = new Blob(chunksRef.current, { type: mimeType });
+        const recordedMimeType = recorder.mimeType || 'audio/webm';
+        const audioBlob = new Blob(chunksRef.current, { type: recordedMimeType });
         chunksRef.current = [];
 
         setLastAudioMeta({
           durationSeconds,
           sizeBytes: audioBlob.size,
-          mimeType,
+          mimeType: recordedMimeType,
         });
 
-        setStatus('processing');
+        setStatus('stopped');
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        if (cancelledRef.current) return;
+        setStatus('transcribing');
 
         try {
           const result = await transcribeAudio(audioBlob, { durationSeconds });
@@ -104,6 +136,7 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
           if (!text) {
             throw new Error('No speech was detected. Please try again.');
           }
+          setLanguageCode(result.languageCode || null);
           setStatus('ready');
           if (onTranscriptReady) {
             onTranscriptReady(text);
@@ -118,8 +151,15 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
       setStatus('recording');
 
       timerRef.current = setInterval(() => {
-        elapsedRef.current += 1;
-        setElapsedSeconds(elapsedRef.current);
+        const nextSeconds = Math.min(MAX_RECORDING_SECONDS, elapsedRef.current + 1);
+        elapsedRef.current = nextSeconds;
+        setElapsedSeconds(nextSeconds);
+        if (nextSeconds >= MAX_RECORDING_SECONDS) {
+          setRecordingLimitReached(true);
+          setStatus('stopped');
+          clearTimer();
+          if (recorder.state !== 'inactive') recorder.stop();
+        }
       }, 1000);
     } catch (error) {
       clearTimer();
@@ -140,6 +180,7 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
   const stopRecording = useCallback(() => {
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
+      setStatus('stopped');
       recorder.stop();
     }
   }, []);
@@ -161,6 +202,8 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
     setStatus('idle');
     setErrorMessage(null);
     setElapsedSeconds(0);
+    setLanguageCode(null);
+    setRecordingLimitReached(false);
   }, []);
 
   const formattedDuration = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(
@@ -173,6 +216,8 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
     formattedDuration,
     errorMessage,
     lastAudioMeta,
+    languageCode,
+    recordingLimitReached,
     startRecording,
     stopRecording,
     cancelRecording,

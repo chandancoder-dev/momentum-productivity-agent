@@ -9,6 +9,23 @@ export function notFoundHandler(req, res) {
 
 // Express identifies error-handling middleware by its 4-parameter signature.
 export function errorHandler(err, _req, res, _next) {
+  if (err?.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({
+      error: {
+        code: 'AUDIO_TOO_LARGE',
+        message: 'Audio recording is too large. Please try a shorter recording.',
+      },
+    });
+  }
+  if (err?.code?.startsWith?.('LIMIT_')) {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_AUDIO_UPLOAD',
+        message: 'Upload one audio recording using the audio field.',
+      },
+    });
+  }
+
   if (err?.type === 'entity.parse.failed') {
     return res.status(400).json({
       error: {

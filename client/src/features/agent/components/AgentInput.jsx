@@ -20,6 +20,8 @@ export function AgentInput({
     status,
     formattedDuration,
     errorMessage,
+    languageCode,
+    recordingLimitReached,
     startRecording,
     stopRecording,
     cancelRecording,
@@ -27,7 +29,8 @@ export function AgentInput({
   } = voice;
 
   const isRecording = status === 'recording';
-  const isProcessing = status === 'processing';
+  const isStopped = status === 'stopped';
+  const isProcessing = status === 'transcribing';
   const isReady = status === 'ready';
   const isError = status === 'error';
 
@@ -71,7 +74,7 @@ export function AgentInput({
         >
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 animate-pulse rounded-full bg-coral" />
-            <span className="font-semibold">Listening...</span>
+            <span className="font-semibold">Listening · max 00:30</span>
             <span className="tabular-nums">{formattedDuration}</span>
           </div>
           <button
@@ -84,6 +87,14 @@ export function AgentInput({
         </div>
       )}
 
+      {isStopped && (
+        <div role="status" aria-live="polite" className="rounded-xl border border-mint-soft bg-mint-pale px-3 py-2 text-xs text-primary-deep">
+          {recordingLimitReached
+            ? 'Recording limit reached at 00:30. Transcription is starting...'
+            : 'Recording stopped. Preparing transcription...'}
+        </div>
+      )}
+
       {isProcessing && (
         <div
           role="status"
@@ -91,7 +102,7 @@ export function AgentInput({
           className="flex items-center gap-2 rounded-xl border border-mint-soft bg-mint-pale px-3 py-2 text-xs text-primary-deep"
         >
           <LoaderIcon className="h-3.5 w-3.5 animate-spin text-primary" />
-          <span>Preparing audio for transcription...</span>
+          <span>Transcribing with Saaras V4...</span>
         </div>
       )}
 
@@ -103,7 +114,9 @@ export function AgentInput({
         >
           <div className="flex items-center gap-2">
             <CheckIcon className="h-3.5 w-3.5 text-primary" />
-            <span>Transcript ready — review or edit before sending.</span>
+            <span>
+              Transcript ready{languageCode ? ` · ${languageCode}` : ''} — review or edit before sending.
+            </span>
           </div>
           <button
             type="button"
@@ -140,18 +153,18 @@ export function AgentInput({
         <button
           type="button"
           onClick={handleMicClick}
-          disabled={isProcessing || isLoading}
+          disabled={isStopped || isProcessing || isLoading}
           title={
             isRecording
               ? 'Stop recording'
-              : isProcessing
-                ? 'Processing audio'
-                : 'Voice input (Saaras V4 integration pending)'
+              : isProcessing || isStopped
+                ? 'Transcribing audio'
+                : 'Voice input with Saaras V4'
           }
           aria-label={
             isRecording
               ? 'Stop voice recording'
-              : isProcessing
+              : isProcessing || isStopped
                 ? 'Processing voice input'
                 : 'Start voice recording'
           }
@@ -164,7 +177,7 @@ export function AgentInput({
         >
           {isRecording ? (
             <StopIcon className="h-4 w-4" />
-          ) : isProcessing ? (
+          ) : isProcessing || isStopped ? (
             <LoaderIcon className="h-4 w-4 animate-spin" />
           ) : (
             <MicIcon className="h-5 w-5" />
@@ -182,13 +195,13 @@ export function AgentInput({
             ref={inputRef}
             rows={1}
             value={value}
-            disabled={isRecording || isProcessing || isLoading}
+            disabled={isRecording || isStopped || isProcessing || isLoading}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={
               isRecording
                 ? 'Recording voice input...'
-                : isProcessing
+                : isProcessing || isStopped
                   ? 'Processing audio...'
                   : isLoading
                     ? 'Generating your plan...'
@@ -200,7 +213,7 @@ export function AgentInput({
 
           <button
             type="submit"
-            disabled={!value.trim() || isRecording || isProcessing || isLoading}
+            disabled={!value.trim() || isRecording || isStopped || isProcessing || isLoading}
             aria-label={isLoading ? 'Generating plan' : 'Send message'}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white transition-colors hover:bg-primary-deep disabled:cursor-not-allowed disabled:opacity-40"
           >
