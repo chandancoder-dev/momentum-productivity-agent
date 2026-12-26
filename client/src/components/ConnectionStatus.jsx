@@ -2,19 +2,19 @@ import { RefreshIcon } from './Icons.jsx';
 
 const STATUS_META = {
   checking: {
-    label: 'Checking connection',
-    dotClass: 'bg-amber-400 animate-pulse',
-    containerClass: 'border-amber-500/25 bg-amber-500/10 text-amber-200',
+    label: 'Checking API',
+    dotClass: 'bg-amber-warm animate-pulse',
+    containerClass: 'border-border-subtle bg-surface text-ink-secondary',
   },
   connected: {
-    label: 'Backend connected',
-    dotClass: 'bg-emerald-400',
-    containerClass: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-200',
+    label: 'Connected',
+    dotClass: 'bg-primary',
+    containerClass: 'border-mint-soft bg-mint-pale text-primary-deep',
   },
   unavailable: {
-    label: 'Backend unavailable',
-    dotClass: 'bg-rose-400',
-    containerClass: 'border-rose-500/25 bg-rose-500/10 text-rose-200',
+    label: 'Offline',
+    dotClass: 'bg-coral',
+    containerClass: 'border-coral/30 bg-peach-soft text-[#b8442a]',
   },
 };
 
@@ -23,18 +23,18 @@ export function ConnectionStatus({ status, errorMessage, onRetry }) {
 
   return (
     <div
-      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${meta.containerClass}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${meta.containerClass}`}
       title={errorMessage || meta.label}
       role="status"
       aria-live="polite"
     >
-      <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
       <span>{meta.label}</span>
       {status === 'unavailable' && onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="ml-0.5 rounded-full p-0.5 text-rose-200 hover:bg-rose-500/20 hover:text-white transition-colors"
+          className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-coral/15"
           aria-label="Retry backend connection"
           title="Retry connection"
         >

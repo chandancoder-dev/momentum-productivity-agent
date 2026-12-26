@@ -225,26 +225,80 @@ export function InfoIcon(props) {
 export function MomentumLogoMark({ className = 'w-7 h-7' }) {
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 36 28"
       fill="none"
       className={className}
       aria-hidden="true"
     >
-      <rect width="32" height="32" rx="9" fill="#3B82F6" />
       <path
-        d="M8.5 22V11.5L16 17.5L23.5 11.5V22"
-        stroke="#FFFFFF"
-        strokeWidth="2.5"
+        d="M4 23 C6.5 14, 9.5 7, 13.5 16 C16 21, 18.5 11, 21.5 9 C24.5 7, 27 17, 32 10"
+        stroke="#078B65"
+        strokeWidth="4.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="16" cy="9.25" r="2" fill="#FFFFFF" />
+      <circle cx="32" cy="10" r="2.2" fill="#086747" />
     </svg>
+  );
+}
+
+export function BellIcon(props) {
+  return (
+    <IconBase {...props}>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </IconBase>
+  );
+}
+
+export function BookOpenIcon(props) {
+  return (
+    <IconBase {...props}>
+      <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z" />
+      <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z" />
+    </IconBase>
+  );
+}
+
+export function PlusIcon(props) {
+  return (
+    <IconBase {...props}>
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </IconBase>
+  );
+}
+
+export function ZapIcon(props) {
+  return (
+    <IconBase {...props}>
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </IconBase>
+  );
+}
+
+export function LayersIcon(props) {
+  return (
+    <IconBase {...props}>
+      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+      <polyline points="2 17 12 22 22 17" />
+      <polyline points="2 12 12 17 22 12" />
+    </IconBase>
+  );
+}
+
+export function TrendingUpIcon(props) {
+  return (
+    <IconBase {...props}>
+      <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+      <polyline points="16 7 22 7 22 13" />
+    </IconBase>
   );
 }
 
 const NAV_ICON_MAP = {
   dashboard: DashboardIcon,
+  agent: SparklesIcon,
   target: TargetIcon,
   checkSquare: CheckSquareIcon,
   timer: TimerIcon,

@@ -1,10 +1,14 @@
 import { useMemo, useState } from 'react';
 import { ActiveGoalCard } from '../features/dashboard/components/ActiveGoalCard.jsx';
 import { FocusTimer } from '../features/dashboard/components/FocusTimer.jsx';
+import { HeroBanner } from '../features/dashboard/components/HeroBanner.jsx';
 import { ProgressOverview } from '../features/dashboard/components/ProgressOverview.jsx';
+import { QuickActionsCard } from '../features/dashboard/components/QuickActionsCard.jsx';
+import { TodayFocusCard } from '../features/dashboard/components/TodayFocusCard.jsx';
 import { TodayTaskList } from '../features/dashboard/components/TodayTaskList.jsx';
 import {
   DEMO_BASE_FOCUS_MINUTES,
+  FOCUS_TARGET_MINUTES,
   INITIAL_GOAL,
   INITIAL_TASKS,
 } from '../features/workspace/data/demoData.js';
@@ -15,6 +19,7 @@ import { DashboardLayout } from '../layouts/DashboardLayout.jsx';
 export function DashboardPage() {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [tasks, setTasks] = useState(INITIAL_TASKS);
+  const [agentFocusTrigger, setAgentFocusTrigger] = useState(0);
   const backendHealth = useBackendHealth();
   const timer = useFocusTimer({ initialMinutes: 25 });
 
@@ -50,55 +55,47 @@ export function DashboardPage() {
     );
   };
 
+  const handleSetNewGoal = () => {
+    setAgentFocusTrigger((n) => n + 1);
+  };
+
+  const handleStartFocus = () => {
+    timer.start();
+    setActiveNav('focus');
+  };
+
+  const handleAddTask = () => {
+    setActiveNav('tasks');
+  };
+
   return (
     <DashboardLayout
       activeNav={activeNav}
       onSelectNav={setActiveNav}
       focusMessage={INITIAL_GOAL.focusMessage}
       backendHealth={backendHealth}
+      agentFocusTrigger={agentFocusTrigger}
     >
-      {activeNav === 'settings' ? (
-        <section className="rounded-xl border border-border-subtle bg-surface p-6">
-          <h2 className="text-lg font-semibold text-ink">Workspace Settings</h2>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Full preferences, MongoDB persistence, and Sarvam AI configuration will be
-            introduced in upcoming milestones.
-          </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-border-subtle bg-surface-elevated/50 p-4">
-              <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">
-                Backend Endpoint
-              </p>
-              <p className="mt-1 text-sm font-medium text-ink">
-                {import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'}/api/health
-              </p>
-              <p className="mt-1 text-xs text-ink-secondary">
-                Current state: {backendHealth.status}
-              </p>
-            </div>
-            <div className="rounded-lg border border-border-subtle bg-surface-elevated/50 p-4">
-              <p className="text-xs font-medium uppercase tracking-wider text-ink-muted">
-                AI Integration
-              </p>
-              <p className="mt-1 text-sm font-medium text-ink">Pending next milestone</p>
-              <p className="mt-1 text-xs text-ink-secondary">
-                No API keys are stored in the frontend client.
-              </p>
-            </div>
-          </div>
-        </section>
-      ) : (
-        <div className="space-y-5">
-          {(activeNav === 'dashboard' || activeNav === 'goals') && (
+      <div className="space-y-4">
+        {(activeNav === 'dashboard' || activeNav === 'agent') && (
+          <>
+            <HeroBanner />
+            <TodayFocusCard
+              focusMinutes={stats.focusMinutes}
+              targetMinutes={FOCUS_TARGET_MINUTES}
+            />
             <ActiveGoalCard
               goal={INITIAL_GOAL}
               completedCount={stats.completedCount}
               totalCount={stats.totalCount}
               progressPercent={stats.goalProgressPercent}
             />
-          )}
-
-          {(activeNav === 'dashboard' || activeNav === 'progress') && (
+            <QuickActionsCard
+              onSetNewGoal={handleSetNewGoal}
+              onStartFocus={handleStartFocus}
+              onAddTask={handleAddTask}
+            />
+            <FocusTimer timer={timer} />
             <ProgressOverview
               completedCount={stats.completedCount}
               pendingCount={stats.pendingCount}
@@ -106,30 +103,51 @@ export function DashboardPage() {
               focusMinutes={stats.focusMinutes}
               goalProgressPercent={stats.goalProgressPercent}
             />
-          )}
+          </>
+        )}
 
-          {activeNav === 'dashboard' && (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
-              <div className="md:col-span-7">
-                <TodayTaskList tasks={tasks} onToggleTask={handleToggleTask} />
-              </div>
-              <div className="md:col-span-5">
-                <FocusTimer timer={timer} />
-              </div>
-            </div>
-          )}
+        {activeNav === 'tasks' && (
+          <TodayTaskList tasks={tasks} onToggleTask={handleToggleTask} />
+        )}
 
-          {activeNav === 'tasks' && (
+        {activeNav === 'goals' && (
+          <div className="space-y-4">
+            <ActiveGoalCard
+              goal={INITIAL_GOAL}
+              completedCount={stats.completedCount}
+              totalCount={stats.totalCount}
+              progressPercent={stats.goalProgressPercent}
+            />
             <TodayTaskList tasks={tasks} onToggleTask={handleToggleTask} />
-          )}
+          </div>
+        )}
 
-          {activeNav === 'focus' && (
-            <div className="mx-auto max-w-md">
-              <FocusTimer timer={timer} />
-            </div>
-          )}
-        </div>
-      )}
+        {activeNav === 'focus' && (
+          <div className="space-y-4">
+            <TodayFocusCard
+              focusMinutes={stats.focusMinutes}
+              targetMinutes={FOCUS_TARGET_MINUTES}
+            />
+            <FocusTimer timer={timer} />
+          </div>
+        )}
+
+        {activeNav === 'progress' && (
+          <div className="space-y-4">
+            <TodayFocusCard
+              focusMinutes={stats.focusMinutes}
+              targetMinutes={FOCUS_TARGET_MINUTES}
+            />
+            <ProgressOverview
+              completedCount={stats.completedCount}
+              pendingCount={stats.pendingCount}
+              totalCount={stats.totalCount}
+              focusMinutes={stats.focusMinutes}
+              goalProgressPercent={stats.goalProgressPercent}
+            />
+          </div>
+        )}
+      </div>
     </DashboardLayout>
   );
 }

@@ -1,21 +1,20 @@
 export function SuggestedPrompts({ prompts, onSelectPrompt }) {
+  const visiblePrompts = prompts.slice(0, 2);
+
+  if (visiblePrompts.length === 0) return null;
+
   return (
-    <div>
-      <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-        Suggested prompts
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {prompts.map((prompt) => (
-          <button
-            key={prompt}
-            type="button"
-            onClick={() => onSelectPrompt(prompt)}
-            className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-left text-xs text-ink-secondary transition-colors hover:border-accent/60 hover:bg-surface-elevated hover:text-ink"
-          >
-            {prompt}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="Suggested prompts">
+      {visiblePrompts.map((prompt) => (
+        <button
+          key={prompt}
+          type="button"
+          onClick={() => onSelectPrompt(prompt)}
+          className="rounded-full border border-border-subtle bg-canvas px-3 py-1 text-[11px] font-medium text-ink-secondary transition-colors hover:border-primary/40 hover:bg-mint-pale hover:text-primary-deep"
+        >
+          {prompt}
+        </button>
+      ))}
     </div>
   );
 }
