@@ -1,4 +1,5 @@
 import { generateExecutionPlan } from '../services/sarvam.service.js';
+import { persistGeneratedPlan } from '../services/plan.service.js';
 import { AppError } from '../utils/appError.js';
 import {
   extractAvailabilityFromText,
@@ -177,12 +178,17 @@ export async function createAgentPlan(req, res, next) {
       dailyAvailableMinutes: input.dailyAvailableMinutes,
       totalAvailableMinutes: input.totalAvailableMinutes,
     });
+    const saved = await persistGeneratedPlan(result, {
+      idempotencyKey: req.get('Idempotency-Key'),
+    });
 
     return res.status(200).json({
-      plan: result.plan,
+      plan: saved.plan,
       meta: {
-        model: result.model,
-        generatedAt: result.generatedAt,
+        model: saved.model,
+        generatedAt: saved.generatedAt,
+        goalId: saved.goalId,
+        planId: saved.planId,
         dailyAvailableMinutes: input.dailyAvailableMinutes,
         totalAvailableMinutes: input.totalAvailableMinutes,
       },

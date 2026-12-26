@@ -40,10 +40,15 @@ const planSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  idempotencyKey: {
+    type: String,
+    select: false,
+  },
 });
 
 planSchema.index({ associatedGoal: 1, generatedAt: -1 });
 planSchema.index({ generatedAt: -1 });
+planSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 
 export const Plan = mongoose.models.Plan || mongoose.model('Plan', planSchema);
 export default Plan;
