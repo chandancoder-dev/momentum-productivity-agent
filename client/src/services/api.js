@@ -107,6 +107,78 @@ export function checkBackendHealth(options) {
   return apiRequest('/api/health', options);
 }
 
+export async function getGoals(options = {}) {
+  const response = await apiRequest('/api/goals', options);
+  return response.goals || [];
+}
+
+export async function createGoal(goal, options = {}) {
+  const response = await apiRequest('/api/goals', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(goal),
+    ...options,
+  });
+  return response.goal;
+}
+
+export async function updateGoal(id, changes, options = {}) {
+  const response = await apiRequest(`/api/goals/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+    ...options,
+  });
+  return response.goal;
+}
+
+export async function getTasks(filters = {}, options = {}) {
+  const query = new URLSearchParams();
+  if (filters.associatedGoal) query.set('associatedGoal', filters.associatedGoal);
+  if (filters.status) query.set('status', filters.status);
+  const suffix = query.size ? `?${query.toString()}` : '';
+  const response = await apiRequest(`/api/tasks${suffix}`, options);
+  return response.tasks || [];
+}
+
+export async function createTask(task, options = {}) {
+  const response = await apiRequest('/api/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(task),
+    ...options,
+  });
+  return response.task;
+}
+
+export async function updateTask(id, changes, options = {}) {
+  const response = await apiRequest(`/api/tasks/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+    ...options,
+  });
+  return response.task;
+}
+
+export async function completeTask(id, options = {}) {
+  const response = await apiRequest(`/api/tasks/${encodeURIComponent(id)}/complete`, {
+    method: 'PATCH',
+    ...options,
+  });
+  return response.task;
+}
+
+export async function getPlans(options = {}) {
+  const response = await apiRequest('/api/plans', options);
+  return response.plans || [];
+}
+
+export async function getPlan(id, options = {}) {
+  const response = await apiRequest(`/api/plans/${encodeURIComponent(id)}`, options);
+  return response.plan;
+}
+
 /**
  * Submits a natural-language goal to Sarvam 105B via the Express backend.
  * Converts natural-language durations into integer minutes before sending.

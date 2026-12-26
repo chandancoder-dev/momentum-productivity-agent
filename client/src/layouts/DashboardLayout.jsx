@@ -9,6 +9,7 @@ export function DashboardLayout({
   focusMessage,
   backendHealth,
   agentFocusTrigger,
+  onPlanSaved,
   children,
 }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -49,6 +50,7 @@ export function DashboardLayout({
             isOpen={isAgentOpen}
             onClose={() => setIsAgentOpen(false)}
             focusTrigger={agentFocusTrigger}
+            onPlanSaved={onPlanSaved}
           />
         </div>
       </div>

@@ -5,7 +5,7 @@ import {
   SparklesIcon,
 } from '../../../components/Icons.jsx';
 import { useVoiceInput } from '../../../hooks/useVoiceInput.js';
-import { generateAgentPlan } from '../../../services/api.js';
+import { generateAgentPlan, getPlan, getPlans } from '../../../services/api.js';
 import {
   INITIAL_AGENT_MESSAGES,
   SUGGESTED_PROMPTS,
@@ -14,7 +14,7 @@ import { AgentInput } from './AgentInput.jsx';
 import { AgentMessage } from './AgentMessage.jsx';
 import { SuggestedPrompts } from './SuggestedPrompts.jsx';
 
-export function AgentPanel({ isOpen, onClose, focusTrigger }) {
+export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved }) {
   const [messages, setMessages] = useState(INITIAL_AGENT_MESSAGES);
   const [hasUserSentMessage, setHasUserSentMessage] = useState(false);
   const [draft, setDraft] = useState('');
@@ -24,6 +24,10 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
   const [pendingClarification, setPendingClarification] = useState(null);
   const [showPlanOptions, setShowPlanOptions] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [savedPlans, setSavedPlans] = useState([]);
+  const [isLoadingPlans, setIsLoadingPlans] = useState(true);
+  const [plansError, setPlansError] = useState('');
+  const [openingPlanId, setOpeningPlanId] = useState('');
 
   const scrollContainerRef = useRef(null);
   const inputRef = useRef(null);
@@ -35,6 +39,22 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
   }, []);
 
   const voice = useVoiceInput({ onTranscriptReady: handleTranscriptReady });
+
+  const loadSavedPlans = useCallback(async () => {
+    setIsLoadingPlans(true);
+    setPlansError('');
+    try {
+      setSavedPlans(await getPlans());
+    } catch (error) {
+      setPlansError(error?.message || 'Could not load your saved plans.');
+    } finally {
+      setIsLoadingPlans(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSavedPlans();
+  }, [loadSavedPlans]);
 
   useEffect(() => {
     if (focusTrigger) {
@@ -69,6 +89,29 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
     }
     setDraft(prompt);
     inputRef.current?.focus();
+  };
+
+  const handleOpenSavedPlan = async (planId) => {
+    setOpeningPlanId(planId);
+    try {
+      const plan = await getPlan(planId);
+      shouldForceScrollRef.current = true;
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: `saved-plan-${plan._id}-${Date.now()}`,
+          role: 'assistant',
+          isSample: false,
+          timestamp: new Date(plan.generatedAt || Date.now()).toLocaleDateString(),
+          plan,
+          model: 'sarvam-105b',
+        },
+      ]);
+    } catch (error) {
+      setPlansError(error?.message || 'Could not open this saved plan.');
+    } finally {
+      setOpeningPlanId('');
+    }
   };
 
   const handleSubmit = async () => {
@@ -182,6 +225,8 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
           model: response?.meta?.model || 'sarvam-105b',
         },
       ]);
+      setSavedPlans((previous) => [plan, ...previous.filter((item) => item._id !== plan._id)]);
+      onPlanSaved?.(response);
     } catch (error) {
       setMessages((prev) => [
         ...prev,
@@ -257,6 +302,37 @@ export function AgentPanel({ isOpen, onClose, focusTrigger }) {
           onScroll={handleMessagesScroll}
           className="scroll-region min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5"
         >
+          <section className="rounded-xl border border-border-subtle bg-surface-subtle/60 p-3" aria-label="Saved AI plans">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-ink">Saved plans</h3>
+              <button type="button" onClick={loadSavedPlans} disabled={isLoadingPlans} className="text-[10px] font-semibold text-primary-deep disabled:opacity-50">
+                {isLoadingPlans ? 'Loading…' : 'Refresh'}
+              </button>
+            </div>
+            {plansError && <p className="mt-2 text-[11px] text-[#a13b24]" role="alert">{plansError}</p>}
+            {!isLoadingPlans && !plansError && savedPlans.length === 0 && (
+              <p className="mt-1.5 text-[11px] text-ink-secondary">Your generated plans will be saved here.</p>
+            )}
+            {savedPlans.length > 0 && (
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                {savedPlans.slice(0, 8).map((plan) => (
+                  <button
+                    key={plan._id}
+                    type="button"
+                    disabled={openingPlanId === plan._id}
+                    onClick={() => handleOpenSavedPlan(plan._id)}
+                    className="min-w-[150px] max-w-[210px] rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-left transition-colors hover:border-primary disabled:opacity-60"
+                  >
+                    <span className="block truncate text-[11px] font-semibold text-ink">{plan.planTitle}</span>
+                    <span className="mt-0.5 block text-[10px] text-ink-muted">
+                      {openingPlanId === plan._id ? 'Opening…' : new Date(plan.generatedAt).toLocaleDateString()}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
           {messages.map((message) => (
             <AgentMessage key={message.id} message={message} />
           ))}
