@@ -276,10 +276,10 @@ export async function deletePlan(id, options = {}) {
  * Converts natural-language durations into integer minutes before sending.
  */
 export function generateAgentPlan(
-  { goal, deadline, dailyAvailableMinutes, totalAvailableMinutes },
+  { goal, deadline, dailyAvailableMinutes, totalAvailableMinutes, languageCode },
   options = {},
 ) {
-  const payload = { goal };
+  const payload = { goal, languageCode };
   if (deadline) payload.deadline = deadline;
 
   if (

@@ -11,6 +11,11 @@ const planSchema = new mongoose.Schema({
     required: true,
     trim: true,
   },
+  languageCode: {
+    type: String,
+    enum: ['en-IN', 'kn-IN'],
+    default: null,
+  },
   deadline: {
     type: Date,
     default: null,

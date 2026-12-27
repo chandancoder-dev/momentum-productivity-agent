@@ -17,6 +17,42 @@ const INLINE_DURATION_RE = new RegExp(
 const DAILY_SCOPE_RE = /\b(per\s+day|a\s+day|each\s+day|every\s+day|daily|\/\s*day)\b/i;
 const TOTAL_SCOPE_RE = /\b(total|in\s+total|altogether|overall|in\s+all|total\s+time)\b/i;
 
+function normalizeWrittenNumbers(text) {
+  const digits = '೦೧೨೩೪೫೬೭೮೯';
+  const normalizedDigits = text.replace(/[೦-೯]/g, (digit) => String(digits.indexOf(digit)));
+  const numberWords = new Map([
+    ['ಒಂದು', '1'], ['ಎರಡು', '2'], ['ಮೂರು', '3'], ['ನಾಲ್ಕು', '4'], ['ಐದು', '5'],
+    ['ಆರು', '6'], ['ಏಳು', '7'], ['ಎಂಟು', '8'], ['ಒಂಬತ್ತು', '9'], ['ಹತ್ತು', '10'],
+    ['ondu', '1'], ['eradu', '2'], ['mooru', '3'], ['naalku', '4'], ['aidu', '5'],
+    ['aaru', '6'], ['elu', '7'], ['entu', '8'], ['ombattu', '9'], ['hattu', '10'],
+    ['one', '1'], ['two', '2'], ['three', '3'], ['four', '4'], ['five', '5'],
+    ['six', '6'], ['seven', '7'], ['eight', '8'], ['nine', '9'], ['ten', '10'],
+  ]);
+  return normalizedDigits.replace(/ಒಂದು|ಎರಡು|ಮೂರು|ನಾಲ್ಕು|ಐದು|ಆರು|ಏಳು|ಎಂಟು|ಒಂಬತ್ತು|ಹತ್ತು|ondu|eradu|mooru|naalku|aidu|aaru|elu|entu|ombattu|hattu|one|two|three|four|five|six|seven|eight|nine|ten/giu, (word) => numberWords.get(word.toLowerCase()) || numberWords.get(word));
+}
+
+function extractLocalizedAvailability(text) {
+  const normalized = normalizeWrittenNumbers(text);
+  const durationMatch = normalized.match(
+    /(\d+(?:\.\d+)?)\s*(ಗಂಟೆ(?:ಗಳ|ಗಳು)?|ಗಂಟೆಗಳು|ಗಂಟೆ|gante|ganthe|ghante|ನಿಮಿಷ(?:ಗಳ|ಗಳು)?|nimisha(?:gala|galu)?)/iu,
+  );
+  if (!durationMatch) return null;
+
+  const amount = Number(durationMatch[1]);
+  const unit = durationMatch[2].toLowerCase();
+  const isHour = /ಗಂಟೆ|gante|ganthe|ghante/u.test(unit);
+  const minutes = Math.round(amount * (isHour ? 60 : 1));
+  if (!Number.isFinite(minutes) || minutes <= 0) return null;
+
+  const daily = /ಪ್ರತಿದಿನ|ಪ್ರತಿ\s*ದಿನ|ದಿನಕ್ಕೆ|ಪ್ರತಿದಿನವೂ|\b(?:pratidina|prati\s+dina|dinakke|daily|per\s+day|each\s+day)\b/iu.test(normalized);
+  const total = /ಒಟ್ಟು|\b(?:ottu|total|overall|altogether)\b/iu.test(normalized);
+  return {
+    minutes,
+    scope: daily && !total ? 'daily' : total && !daily ? 'total' : 'ambiguous',
+    matchedText: durationMatch[0].trim(),
+  };
+}
+
 /**
  * Parses a numeric value or natural-language duration string into integer minutes.
  * Returns null if the input cannot be parsed as a positive duration.
@@ -85,6 +121,9 @@ export function parseDurationToMinutes(input) {
 export function extractAvailabilityFromText(text) {
   if (typeof text !== 'string' || !text.trim()) return null;
 
+  const localized = extractLocalizedAvailability(text);
+  if (localized) return localized;
+
   INLINE_DURATION_RE.lastIndex = 0;
   const match = INLINE_DURATION_RE.exec(text);
   if (!match) return null;
@@ -112,6 +151,17 @@ export function extractAvailabilityFromText(text) {
     scope,
     matchedText: match[0].trim(),
   };
+}
+
+export function extractRequestedPlanDays(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  const normalized = normalizeWrittenNumbers(text);
+  const match = normalized.match(
+    /(\d{1,2})\s*-?\s*(?:days?|ದಿನ(?:ಗಳ|ಗಳು)?|din(?:a|agala|agalu))/iu,
+  );
+  if (!match) return null;
+  const days = Number(match[1]);
+  return Number.isInteger(days) && days >= 1 ? days : null;
 }
 
 /**

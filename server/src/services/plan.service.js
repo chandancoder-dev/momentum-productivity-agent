@@ -3,6 +3,7 @@ import { Goal } from '../models/Goal.js';
 import { Plan } from '../models/Plan.js';
 import { Task } from '../models/Task.js';
 import { AppError } from '../utils/appError.js';
+import { detectLanguageCode, isSupportedLanguageCode } from '../utils/language.js';
 
 const PRIORITIES = Task.schema.path('priority').enumValues;
 
@@ -19,6 +20,7 @@ function validateGeneratedResult(result) {
   for (const field of ['goalSummary', 'planTitle', 'nextAction', 'encouragement']) {
     if (typeof plan[field] !== 'string' || !plan[field].trim()) invalidGeneratedPlan();
   }
+  if (!isSupportedLanguageCode(plan.languageCode)) invalidGeneratedPlan();
   if (!Array.isArray(plan.tasks) || plan.tasks.length === 0) invalidGeneratedPlan();
   if (plan.deadline !== null && plan.deadline !== undefined) {
     if (typeof plan.deadline !== 'string' || Number.isNaN(new Date(plan.deadline).getTime())) {
@@ -34,6 +36,22 @@ function validateGeneratedResult(result) {
       typeof task.estimatedMinutes !== 'number' || !Number.isFinite(task.estimatedMinutes) || task.estimatedMinutes <= 0 ||
       !PRIORITIES.includes(task.priority)
     ) invalidGeneratedPlan();
+  }
+  if (result.requestedDays) {
+    const taskDays = plan.tasks.map((task) => task.day).sort((a, b) => a - b);
+    if (
+      plan.tasks.length !== result.requestedDays ||
+      taskDays.some((day, index) => day !== index + 1)
+    ) invalidGeneratedPlan();
+  }
+  if (result.dailyAvailableMinutes) {
+    const totals = new Map();
+    for (const task of plan.tasks) {
+      totals.set(task.day, (totals.get(task.day) || 0) + task.estimatedMinutes);
+    }
+    if ([...totals.values()].some((minutes) => minutes > result.dailyAvailableMinutes)) {
+      invalidGeneratedPlan();
+    }
   }
   if (result.generatedAt && Number.isNaN(new Date(result.generatedAt).getTime())) invalidGeneratedPlan();
   return plan;
@@ -60,6 +78,13 @@ function toPlanResponse(document) {
     _id: plan._id,
     goalSummary: plan.goalSummary,
     planTitle: plan.planTitle,
+    languageCode: plan.languageCode || detectLanguageCode([
+      plan.planTitle,
+      plan.goalSummary,
+      ...(Array.isArray(plan.tasks) ? plan.tasks.flatMap((task) => [task?.title, task?.description]) : []),
+      plan.nextAction,
+      plan.encouragement,
+    ].join(' ')) || 'en-IN',
     deadline: plan.deadline ? new Date(plan.deadline).toISOString().slice(0, 10) : null,
     tasks: plan.tasks.map((task) => (typeof task?.toObject === 'function' ? task.toObject() : task)),
     nextAction: plan.nextAction,
@@ -95,6 +120,7 @@ async function createPlanDocuments(planData, result, idempotencyKey, session, on
   const plan = new Plan({
     goalSummary: planData.goalSummary,
     planTitle: planData.planTitle,
+    languageCode: planData.languageCode,
     deadline: planData.deadline ?? null,
     tasks: [],
     nextAction: planData.nextAction,

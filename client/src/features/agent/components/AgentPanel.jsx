@@ -7,7 +7,7 @@ import {
 } from '../../../components/Icons.jsx';
 import { useVoiceInput } from '../../../hooks/useVoiceInput.js';
 import { deletePlan, generateAgentPlan, getPlan, getPlans } from '../../../services/api.js';
-import { associatePlanLanguage } from '../../../utils/planLanguage.js';
+import { associatePlanLanguage, detectLanguageCode } from '../../../utils/planLanguage.js';
 import {
   INITIAL_AGENT_MESSAGES,
   SUGGESTED_PROMPTS,
@@ -20,6 +20,8 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
   const [messages, setMessages] = useState(INITIAL_AGENT_MESSAGES);
   const [hasUserSentMessage, setHasUserSentMessage] = useState(false);
   const [draft, setDraft] = useState('');
+  const [draftLanguageCode, setDraftLanguageCode] = useState(null);
+  const [requiresLanguageChoice, setRequiresLanguageChoice] = useState(false);
   const [deadline, setDeadline] = useState('');
   const [availableTime, setAvailableTime] = useState('');
   const [timeScope, setTimeScope] = useState('daily'); // 'daily' | 'total'
@@ -40,8 +42,16 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
   const isNearBottomRef = useRef(true);
   const shouldForceScrollRef = useRef(false);
 
-  const handleTranscriptReady = useCallback((transcript) => {
+  const handleTranscriptReady = useCallback((transcript, languageCode) => {
     setDraft((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+    setDraftLanguageCode(languageCode || detectLanguageCode(transcript));
+    setRequiresLanguageChoice(false);
+  }, []);
+
+  const handleDraftChange = useCallback((value) => {
+    setDraft(value);
+    setDraftLanguageCode(detectLanguageCode(value));
+    setRequiresLanguageChoice(false);
   }, []);
 
   const voice = useVoiceInput({ onTranscriptReady: handleTranscriptReady });
@@ -100,6 +110,8 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
       voice.resetVoiceState();
     }
     setDraft(prompt);
+    setDraftLanguageCode(null);
+    setRequiresLanguageChoice(false);
     inputRef.current?.focus();
   };
 
@@ -177,6 +189,13 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
   const handleSubmit = async () => {
     const trimmedGoal = draft.trim();
     if (!trimmedGoal || isGenerating) return;
+    const detectedLanguageCode =
+      draftLanguageCode || detectLanguageCode(trimmedGoal) || pendingClarification?.languageCode;
+    if (!detectedLanguageCode) {
+      setRequiresLanguageChoice(true);
+      return;
+    }
+    setRequiresLanguageChoice(false);
 
     const timestamp = new Date().toLocaleTimeString([], {
       hour: '2-digit',
@@ -195,6 +214,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
     setHasUserSentMessage(true);
     setMessages((prev) => [...prev, userMessage]);
     setDraft('');
+    setDraftLanguageCode(null);
     setIsGenerating(true);
     if (voice.status === 'ready') {
       voice.resetVoiceState();
@@ -202,6 +222,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
 
     try {
       let requestGoal = trimmedGoal;
+      let requestLanguageCode = detectedLanguageCode;
       let requestDeadline = deadline || undefined;
       let requestDaily;
       let requestTotal;
@@ -214,11 +235,13 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
 
         if (answeredDaily && !answeredTotal) {
           requestGoal = pendingClarification.goal;
+          requestLanguageCode = pendingClarification.languageCode || requestLanguageCode;
           requestDeadline = pendingClarification.deadline || requestDeadline;
           requestDaily = pendingClarification.extractedMinutes;
           setPendingClarification(null);
         } else if (answeredTotal && !answeredDaily) {
           requestGoal = pendingClarification.goal;
+          requestLanguageCode = pendingClarification.languageCode || requestLanguageCode;
           requestDeadline = pendingClarification.deadline || requestDeadline;
           requestTotal = pendingClarification.extractedMinutes;
           setPendingClarification(null);
@@ -235,6 +258,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
 
       const response = await generateAgentPlan({
         goal: requestGoal,
+        languageCode: requestLanguageCode,
         deadline: requestDeadline,
         dailyAvailableMinutes: requestDaily,
         totalAvailableMinutes: requestTotal,
@@ -243,6 +267,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
       if (response?.needsClarification && response?.clarificationQuestion) {
         setPendingClarification({
           goal: response.context?.goal || requestGoal,
+          languageCode: response.context?.languageCode || requestLanguageCode,
           deadline: response.context?.deadline || requestDeadline || null,
           extractedMinutes: response.extractedMinutes,
         });
@@ -523,12 +548,31 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
 
           <AgentInput
             value={draft}
-            onChange={setDraft}
+            onChange={handleDraftChange}
             onSubmit={handleSubmit}
             voice={voice}
             isLoading={isGenerating}
             inputRef={inputRef}
           />
+          {requiresLanguageChoice && (
+            <div className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Choose response language">
+              <span className="text-ink-secondary">Choose the response language:</span>
+              <button
+                type="button"
+                onClick={() => { setDraftLanguageCode('en-IN'); setRequiresLanguageChoice(false); }}
+                className="rounded-lg border border-border-subtle px-2.5 py-1 font-semibold text-ink transition-colors hover:bg-canvas"
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => { setDraftLanguageCode('kn-IN'); setRequiresLanguageChoice(false); }}
+                className="rounded-lg border border-border-subtle px-2.5 py-1 font-semibold text-ink transition-colors hover:bg-canvas"
+              >
+                ಕನ್ನಡ
+              </button>
+            </div>
+          )}
         </div>
       </aside>
     </>
