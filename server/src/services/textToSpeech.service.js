@@ -5,10 +5,12 @@ const SARVAM_TTS_ENDPOINT = 'https://api.sarvam.ai/text-to-speech';
 const SARVAM_TTS_MODEL = 'bulbul:v4-flash';
 const TTS_TIMEOUT_MS = 60000;
 
-const SPEAKERS_BY_LANGUAGE = Object.freeze({
-  'en-IN': 'dev_en_conversational',
-  'kn-IN': 'chaitra_kn_conversation',
-});
+function getSpeakersByLanguage() {
+  return {
+    'en-IN': env.sarvamTtsEnglishSpeaker,
+    'kn-IN': env.sarvamTtsKannadaSpeaker,
+  };
+}
 
 function validateTextToSpeechInput(text, languageCode) {
   if (typeof text !== 'string' || !text.trim()) {
@@ -26,14 +28,15 @@ function validateTextToSpeechInput(text, languageCode) {
     });
   }
 
-  if (!Object.hasOwn(SPEAKERS_BY_LANGUAGE, languageCode)) {
+  const speakersByLanguage = getSpeakersByLanguage();
+  if (!Object.hasOwn(speakersByLanguage, languageCode)) {
     throw new AppError('Language code must be en-IN or kn-IN.', {
       statusCode: 400,
       code: 'TTS_UNSUPPORTED_LANGUAGE',
     });
   }
 
-  return { text: normalizedText, speaker: SPEAKERS_BY_LANGUAGE[languageCode] };
+  return { text: normalizedText, speaker: speakersByLanguage[languageCode] };
 }
 
 function mapSarvamError(status) {
@@ -116,6 +119,10 @@ export async function synthesizeSpeech({ text, languageCode }) {
         model: SARVAM_TTS_MODEL,
         speaker: input.speaker,
         output_audio_codec: 'mp3',
+        pace: 0.95,
+        pitch: 0.0,
+        loudness: 1.0,
+        temperature: 0.6,
       }),
       signal: AbortSignal.timeout(TTS_TIMEOUT_MS),
     });
