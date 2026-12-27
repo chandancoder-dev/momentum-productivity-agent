@@ -100,6 +100,84 @@ export async function apiRequest(path, options = {}) {
   }
 }
 
+/** Requests generated plan speech and returns validated MP3 bytes as a Blob. */
+export async function synthesizeSpeech({ text, languageCode }, options = {}) {
+  const { timeoutMs = 70000, signal: externalSignal } = options;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timeoutId);
+      throw new DOMException('Request aborted', 'AbortError');
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/agent/tts`, {
+      method: 'POST',
+      headers: {
+        Accept: 'audio/mpeg',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text, languageCode }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+      throw new ApiError(
+        data?.error?.message || 'Could not generate audio for this plan. Please try again.',
+        {
+          status: response.status,
+          code: data?.error?.code || 'TTS_REQUEST_FAILED',
+        },
+      );
+    }
+
+    if (!response.headers.get('content-type')?.toLowerCase().startsWith('audio/mpeg')) {
+      throw new ApiError('The server returned an unsupported audio format.', {
+        status: response.status,
+        code: 'TTS_INVALID_AUDIO_TYPE',
+      });
+    }
+
+    const audioBlob = await response.blob();
+    if (audioBlob.size === 0) {
+      throw new ApiError('The server returned an empty audio response.', {
+        status: response.status,
+        code: 'TTS_EMPTY_AUDIO',
+      });
+    }
+    return audioBlob;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error?.name === 'AbortError' && !externalSignal?.aborted) {
+      throw new ApiError('Audio generation timed out. Please try again.', {
+        status: 504,
+        code: 'TTS_TIMEOUT',
+      });
+    }
+    if (error instanceof TypeError) {
+      throw new ApiError('Could not reach the Momentum backend to generate audio.', {
+        status: 0,
+        code: 'TTS_NETWORK_ERROR',
+      });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+  }
+}
+
 /**
  * Checks connectivity with the Express backend health endpoint.
  */
