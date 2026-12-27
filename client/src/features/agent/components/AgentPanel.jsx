@@ -287,6 +287,24 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
         return;
       }
 
+      if (response?.supported === false && typeof response.message === 'string') {
+        setPendingClarification(null);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `intent-${Date.now()}`,
+            role: 'assistant',
+            isSample: false,
+            timestamp: new Date().toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            content: response.message,
+          },
+        ]);
+        return;
+      }
+
       const plan = associatePlanLanguage(response?.plan);
       if (!plan || !Array.isArray(plan.tasks)) {
         throw new Error('Received an unexpected plan format from the server.');

@@ -63,16 +63,33 @@ function validateBody(body, { partial = false } = {}) {
   return body;
 }
 
-async function validateReferences(values) {
+function supportsTransactions() {
+  const type = mongoose.connection.getClient().topology?.description?.type;
+  return type === 'ReplicaSetWithPrimary' || type === 'Sharded' || type === 'LoadBalanced';
+}
+
+async function validateReferences(values, session) {
   if (values.associatedGoal) {
-    if (!(await Goal.exists({ _id: values.associatedGoal }))) {
+    let query = Goal.exists({ _id: values.associatedGoal });
+    if (session) query = query.session(session);
+    if (!(await query)) {
       throw new AppError('Associated goal not found.', { statusCode: 404, code: 'GOAL_NOT_FOUND' });
     }
   }
   if (values.associatedPlan) {
-    if (!(await Plan.exists({ _id: values.associatedPlan }))) {
+    let query = Plan.exists({ _id: values.associatedPlan });
+    if (session) query = query.session(session);
+    if (!(await query)) {
       throw new AppError('Associated plan not found.', { statusCode: 404, code: 'PLAN_NOT_FOUND' });
     }
+  }
+}
+
+async function guardGoalReference(goalId, session) {
+  if (!goalId) return;
+  const result = await Goal.updateOne({ _id: goalId }, { $inc: { __v: 1 } }, { session });
+  if (result.matchedCount !== 1) {
+    throw new AppError('Associated goal not found.', { statusCode: 404, code: 'GOAL_NOT_FOUND' });
   }
 }
 
@@ -98,8 +115,23 @@ export async function listTasks(filters) {
 
 export async function createTask(body) {
   const values = validateBody(body);
-  await validateReferences(values);
   try {
+    if (values.associatedGoal && supportsTransactions()) {
+      const session = await mongoose.startSession();
+      try {
+        let task;
+        await session.withTransaction(async () => {
+          await validateReferences(values, session);
+          await guardGoalReference(values.associatedGoal, session);
+          task = new Task(values);
+          await task.save({ session });
+        });
+        return task;
+      } finally {
+        await session.endSession();
+      }
+    }
+    await validateReferences(values);
     return await Task.create(values);
   } catch (error) {
     return handleModelError(error);
@@ -116,8 +148,27 @@ export async function getTask(id) {
 export async function updateTask(id, body) {
   validateId(id);
   const values = validateBody(body, { partial: true });
-  await validateReferences(values);
   try {
+    if (values.associatedGoal && supportsTransactions()) {
+      const session = await mongoose.startSession();
+      try {
+        let task;
+        await session.withTransaction(async () => {
+          await validateReferences(values, session);
+          await guardGoalReference(values.associatedGoal, session);
+          task = await Task.findByIdAndUpdate(id, values, {
+            returnDocument: 'after',
+            runValidators: true,
+            session,
+          });
+          if (!task) throw new AppError('Task not found.', { statusCode: 404, code: 'TASK_NOT_FOUND' });
+        });
+        return task;
+      } finally {
+        await session.endSession();
+      }
+    }
+    await validateReferences(values);
     const task = await Task.findByIdAndUpdate(id, values, {
       returnDocument: 'after',
       runValidators: true,
