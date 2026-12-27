@@ -1,8 +1,10 @@
 import { generateExecutionPlan } from '../services/sarvam.service.js';
 import { persistGeneratedPlan } from '../services/plan.service.js';
 import { AppError } from '../utils/appError.js';
+import { detectLanguageCode, normalizeLanguageCode } from '../utils/language.js';
 import {
   extractAvailabilityFromText,
+  extractRequestedPlanDays,
   formatMinutesLabel,
   parseDurationToMinutes,
 } from '../utils/duration.js';
@@ -43,6 +45,29 @@ function validatePlanInput(body) {
       statusCode: 400,
       code: 'INVALID_INPUT',
     });
+  }
+  const requestedDays = extractRequestedPlanDays(goal);
+  if (requestedDays && requestedDays > 30) {
+    throw new AppError('Plans can cover up to 30 days. Please choose a shorter plan length.', {
+      statusCode: 400,
+      code: 'INVALID_PLAN_LENGTH',
+    });
+  }
+
+  const suppliedLanguageCode = body.languageCode;
+  const normalizedLanguageCode = suppliedLanguageCode
+    ? normalizeLanguageCode(suppliedLanguageCode)
+    : detectLanguageCode(goal);
+  if (!normalizedLanguageCode) {
+    throw new AppError(
+      suppliedLanguageCode
+        ? 'Language code must be en-IN or kn-IN.'
+        : 'Momentum could not identify the input language. Choose English or Kannada and try again.',
+      {
+        statusCode: 400,
+        code: suppliedLanguageCode ? 'UNSUPPORTED_LANGUAGE' : 'LANGUAGE_REQUIRED',
+      },
+    );
   }
 
   let deadline = null;
@@ -136,6 +161,8 @@ function validatePlanInput(body) {
           extractedMinutes: extracted.minutes,
           detectedScope: 'ambiguous',
           goal,
+          languageCode: normalizedLanguageCode,
+          requestedDays,
           deadline,
           dailyAvailableMinutes: null,
           totalAvailableMinutes: null,
@@ -147,6 +174,8 @@ function validatePlanInput(body) {
   return {
     needsClarification: false,
     goal,
+    languageCode: normalizedLanguageCode,
+    requestedDays,
     deadline,
     dailyAvailableMinutes,
     totalAvailableMinutes,
@@ -165,6 +194,7 @@ export async function createAgentPlan(req, res, next) {
         detectedScope: input.detectedScope,
         context: {
           goal: input.goal,
+          languageCode: input.languageCode,
           deadline: input.deadline,
           dailyAvailableMinutes: null,
           totalAvailableMinutes: null,
@@ -174,6 +204,8 @@ export async function createAgentPlan(req, res, next) {
 
     const result = await generateExecutionPlan({
       goal: input.goal,
+      languageCode: input.languageCode,
+      requestedDays: input.requestedDays,
       deadline: input.deadline,
       dailyAvailableMinutes: input.dailyAvailableMinutes,
       totalAvailableMinutes: input.totalAvailableMinutes,
@@ -191,6 +223,7 @@ export async function createAgentPlan(req, res, next) {
         planId: saved.planId,
         dailyAvailableMinutes: input.dailyAvailableMinutes,
         totalAvailableMinutes: input.totalAvailableMinutes,
+        languageCode: saved.plan.languageCode,
       },
     });
   } catch (error) {

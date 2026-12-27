@@ -1,8 +1,9 @@
 import { env } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
+import { detectLanguageCode } from '../utils/language.js';
 
 const ALLOWED_PRIORITIES = new Set(['high', 'medium', 'low']);
-const MAX_ATTEMPTS = 2;
+const MAX_ATTEMPTS = 3;
 
 const SYSTEM_INSTRUCTION = `You are Momentum, an expert personal productivity agent that helps users stop procrastinating and make steady, realistic progress.
 
@@ -30,12 +31,27 @@ STRICT RULES:
 - Return ONLY the raw JSON object. No markdown fences, no commentary, no trailing blank lines.
 - NEVER leave "goalSummary", "planTitle", "nextAction", "encouragement", task "title", or task "description" empty or as placeholders ("...", "Task 1", "Description of Task 1").
 - If the user's goal is broad (e.g. "Help me plan my goal."), generate a practical 3 to 5 day goal-planning starter plan that walks them through clarifying the goal, choosing milestones, scheduling deep-work blocks, and executing step 1.
-- Create between 3 and 7 concrete, realistic tasks ordered from day 1 upward.
+- If the request names a plan length in days, return exactly one concrete task for each requested day, numbered consecutively from day 1. Otherwise create between 3 and 7 tasks.
 - "priority" must be exactly "high", "medium", or "low".
 - "estimatedMinutes" must be an integer between 15 and 240.
 - Never exceed the user's stated dailyAvailableMinutes on any single day when provided.
 - If no deadline is provided, set "deadline" to null. Do NOT invent a deadline.
 - Keep JSON keys and priority values in English; match the user's language for text values when appropriate.`;
+
+function responseLanguageInstruction(languageCode) {
+  if (languageCode === 'kn-IN') {
+    return 'RESPONSE LANGUAGE (MANDATORY): Write every user-facing string in Kannada (ಕನ್ನಡ): goalSummary, planTitle, every task title and description, nextAction, and encouragement. Do not write these fields in English. Keep only JSON keys, date format, and priority enum values in English.';
+  }
+  return 'RESPONSE LANGUAGE (MANDATORY): Write every user-facing string in English: goalSummary, planTitle, every task title and description, nextAction, and encouragement. Keep JSON keys, date format, and priority enum values in English.';
+}
+
+function containsKannadaScript(value) {
+  return typeof value === 'string' && /[\u0C80-\u0CFF]/u.test(value);
+}
+
+function containsLatinText(value) {
+  return typeof value === 'string' && /[A-Za-z]/u.test(value);
+}
 
 function computeRemainingDays(deadline) {
   if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
@@ -50,15 +66,19 @@ function computeRemainingDays(deadline) {
 function buildUserPrompt({
   goal,
   deadline,
+  requestedDays,
   dailyAvailableMinutes,
   totalAvailableMinutes,
 }) {
   const lines = [`Goal: ${goal}`];
+  if (requestedDays) {
+    lines.push(`Requested plan length: exactly ${requestedDays} days. Return exactly ${requestedDays} tasks, one per day, with day values 1 through ${requestedDays}.`);
+  }
   lines.push(`Deadline: ${deadline || 'Not specified (set deadline to null)'}`);
 
   if (dailyAvailableMinutes) {
     lines.push(
-      `Daily available time: ${dailyAvailableMinutes} minutes per day (do not exceed this on any single day)`,
+      `Daily available time: ${dailyAvailableMinutes} minutes per day. The sum of estimatedMinutes for tasks on each day MUST NOT exceed ${dailyAvailableMinutes}.`,
     );
   } else if (totalAvailableMinutes) {
     const remainingDays = computeRemainingDays(deadline);
@@ -124,7 +144,12 @@ function parseJsonContent(rawContent) {
   }
 }
 
-function validatePlan(data, { requestedDeadline = null } = {}) {
+function validatePlan(data, {
+  requestedDeadline = null,
+  languageCode = 'en-IN',
+  requestedDays = null,
+  dailyAvailableMinutes = null,
+} = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return {
       ok: false,
@@ -156,40 +181,73 @@ function validatePlan(data, { requestedDeadline = null } = {}) {
   }
 
   const sanitizedTasks = [];
+  const taskIssues = [];
   for (let i = 0; i < data.tasks.length; i += 1) {
     const task = data.tasks[i];
     if (!task || typeof task !== 'object') {
+      taskIssues.push(`tasks[${i}]`);
       continue;
     }
 
     const day = Number(task.day);
     const estimatedMinutes = Number(task.estimatedMinutes);
-    const rawPriority = typeof task.priority === 'string' ? task.priority.trim().toLowerCase() : 'medium';
-    const priority = ALLOWED_PRIORITIES.has(rawPriority) ? rawPriority : 'medium';
+    const rawPriority = typeof task.priority === 'string' ? task.priority.trim().toLowerCase() : '';
+    const title = isMeaningfulString(task.title)
+      ? task.title
+      : isMeaningfulString(task.task)
+        ? task.task
+        : null;
+
+    if (!title) taskIssues.push(`tasks[${i}].title`);
+    if (!isMeaningfulString(task.description)) taskIssues.push(`tasks[${i}].description`);
+    if (!Number.isInteger(day) || day < 1) taskIssues.push(`tasks[${i}].day`);
+    if (!Number.isFinite(estimatedMinutes) || estimatedMinutes < 5 || estimatedMinutes > 480) {
+      taskIssues.push(`tasks[${i}].estimatedMinutes`);
+    }
+    if (!ALLOWED_PRIORITIES.has(rawPriority)) taskIssues.push(`tasks[${i}].priority`);
 
     if (
-      !Number.isInteger(day) ||
-      day < 1 ||
-      !isMeaningfulString(task.title) ||
-      !isMeaningfulString(task.description) ||
-      !Number.isFinite(estimatedMinutes) ||
-      estimatedMinutes < 5 ||
-      estimatedMinutes > 480
+      title && isMeaningfulString(task.description) && Number.isInteger(day) && day >= 1 &&
+      Number.isFinite(estimatedMinutes) && estimatedMinutes >= 5 && estimatedMinutes <= 480 &&
+      ALLOWED_PRIORITIES.has(rawPriority)
     ) {
-      return {
-        ok: false,
-        error: `Task entry #${i + 1} had invalid or missing fields.`,
-        missingFields: [`tasks[${i}]`],
-      };
+      sanitizedTasks.push({
+        day,
+        title: title.trim(),
+        description: task.description.trim(),
+        estimatedMinutes: Math.round(estimatedMinutes),
+        priority: rawPriority,
+      });
     }
+  }
 
-    sanitizedTasks.push({
-      day,
-      title: task.title.trim(),
-      description: task.description.trim(),
-      estimatedMinutes: Math.round(estimatedMinutes),
-      priority,
-    });
+  if (requestedDays) {
+    if (data.tasks.length !== requestedDays) taskIssues.push(`tasks.count (expected ${requestedDays})`);
+    const days = sanitizedTasks.map((task) => task.day).sort((a, b) => a - b);
+    if (days.length !== requestedDays || days.some((day, index) => day !== index + 1)) {
+      taskIssues.push(`tasks.days (expected 1-${requestedDays})`);
+    }
+  }
+
+  if (dailyAvailableMinutes) {
+    const totalsByDay = new Map();
+    for (const task of sanitizedTasks) {
+      totalsByDay.set(task.day, (totalsByDay.get(task.day) || 0) + task.estimatedMinutes);
+    }
+    for (const [day, total] of totalsByDay) {
+      if (total > dailyAvailableMinutes) {
+        taskIssues.push(`tasks.day${day}.estimatedMinutes (over daily limit)`);
+      }
+    }
+  }
+
+  if (taskIssues.length > 0) {
+    const uniqueIssues = [...new Set(taskIssues)];
+    return {
+      ok: false,
+      error: `Generated tasks have missing or invalid fields: ${uniqueIssues.join(', ')}.`,
+      missingFields: uniqueIssues,
+    };
   }
 
   if (sanitizedTasks.length === 0) {
@@ -197,6 +255,24 @@ function validatePlan(data, { requestedDeadline = null } = {}) {
       ok: false,
       error: 'Generated plan did not include any valid tasks.',
       missingFields: ['tasks'],
+    };
+  }
+
+  const responseStrings = [
+    data.goalSummary,
+    data.planTitle,
+    data.nextAction,
+    data.encouragement,
+    ...sanitizedTasks.flatMap((task) => [task.title, task.description]),
+  ];
+  const followsRequestedLanguage = languageCode === 'kn-IN'
+    ? responseStrings.every(containsKannadaScript)
+    : responseStrings.every((value) => containsLatinText(value) && !containsKannadaScript(value));
+  if (!followsRequestedLanguage) {
+    return {
+      ok: false,
+      error: `Generated plan text did not follow the required ${languageCode} response language.`,
+      missingFields: ['response_language'],
     };
   }
 
@@ -224,6 +300,21 @@ function validatePlan(data, { requestedDeadline = null } = {}) {
       encouragement: data.encouragement.trim(),
     },
   };
+}
+
+function buildRepairMessage(failure, { languageCode, requestedDays, dailyAvailableMinutes }) {
+  const rules = [
+    'Repair the previous response and return a complete JSON object using the existing plan contract.',
+    `Fix these validation issues: ${failure.missingFields.join(', ')}.`,
+    'Every task must include numeric day, non-empty title, non-empty description, numeric estimatedMinutes, and priority exactly high, medium, or low.',
+    languageCode === 'kn-IN'
+      ? 'All user-facing values must be in Kannada script; keep JSON keys and priority values in English.'
+      : 'All user-facing values must be in English.',
+  ];
+  if (requestedDays) rules.push(`Return exactly ${requestedDays} tasks with days 1 through ${requestedDays}, one task per day.`);
+  if (dailyAvailableMinutes) rules.push(`Keep the sum of estimatedMinutes for each day at or below ${dailyAvailableMinutes}.`);
+  rules.push('Do not omit a task or field. Do not add markdown or text outside the JSON object.');
+  return rules.join(' ');
 }
 
 function mapUpstreamStatusError(status) {
@@ -317,10 +408,19 @@ async function callSarvamChat(messages) {
  */
 export async function generateExecutionPlan({
   goal,
+  languageCode: requestedLanguageCode,
+  requestedDays = null,
   deadline = null,
   dailyAvailableMinutes = null,
   totalAvailableMinutes = null,
 }) {
+  const languageCode = requestedLanguageCode || detectLanguageCode(goal);
+  if (!languageCode) {
+    throw new AppError('Choose English or Kannada before generating this plan.', {
+      statusCode: 400,
+      code: 'LANGUAGE_REQUIRED',
+    });
+  }
   if (!env.sarvamApiKey) {
     throw new AppError(
       'Sarvam AI is not configured on the server. Add SARVAM_API_KEY to server/.env and restart the backend.',
@@ -329,12 +429,13 @@ export async function generateExecutionPlan({
   }
 
   const baseMessages = [
-    { role: 'system', content: SYSTEM_INSTRUCTION },
+    { role: 'system', content: `${SYSTEM_INSTRUCTION}\n\n${responseLanguageInstruction(languageCode)}` },
     {
       role: 'user',
       content: buildUserPrompt({
         goal,
         deadline,
+        requestedDays,
         dailyAvailableMinutes,
         totalAvailableMinutes,
       }),
@@ -351,7 +452,11 @@ export async function generateExecutionPlan({
             ...baseMessages,
             {
               role: 'user',
-              content: `Your previous response could not be accepted (${lastFailure.error}). Please return a complete, compact JSON object containing non-empty "goalSummary", "planTitle", "tasks" (3 to 6 concrete tasks with real titles and descriptions), "nextAction", and "encouragement". No blank lines or placeholders.`,
+              content: buildRepairMessage(lastFailure, {
+                languageCode,
+                requestedDays,
+                dailyAvailableMinutes,
+              }),
             },
           ];
 
@@ -371,6 +476,9 @@ export async function generateExecutionPlan({
 
     const validationResult = validatePlan(parsedResult.data, {
       requestedDeadline: deadline,
+      languageCode,
+      requestedDays,
+      dailyAvailableMinutes,
     });
 
     if (!validationResult.ok) {
@@ -382,14 +490,16 @@ export async function generateExecutionPlan({
     }
 
     return {
-      plan: validationResult.plan,
+      plan: { ...validationResult.plan, languageCode },
+      requestedDays,
+      dailyAvailableMinutes,
       model: payload?.model || env.sarvamModelId,
       generatedAt: new Date().toISOString(),
     };
   }
 
   throw new AppError(
-    `Sarvam AI could not produce a complete plan (${lastFailure?.missingFields?.join(', ') || 'invalid format'}). Please try again or add more detail to your goal.`,
+    `Sarvam AI could not return a valid plan after ${MAX_ATTEMPTS} attempts. ${lastFailure?.error || 'The response format was invalid.'} Please try again.`,
     { statusCode: 502, code: 'INVALID_MODEL_RESPONSE' },
   );
 }

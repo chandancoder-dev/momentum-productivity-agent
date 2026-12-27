@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
+import { normalizeLanguageCode } from '../utils/language.js';
 
 const SARVAM_STT_ENDPOINT = 'https://api.sarvam.ai/speech-to-text';
 
@@ -169,6 +170,6 @@ export async function transcribeWithSarvam(audioFile, { clientAudioDigest } = {}
 
   return {
     transcript: payload.transcript.trim(),
-    languageCode: typeof payload.language_code === 'string' ? payload.language_code : null,
+    languageCode: normalizeLanguageCode(payload.language_code),
   };
 }

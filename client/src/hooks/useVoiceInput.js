@@ -51,7 +51,7 @@ export function useVoiceInput({ onTranscriptReady } = {}) {
       }
       setLanguageCode(result.languageCode || null);
       setStatus('ready');
-      onTranscriptReady?.(text);
+      onTranscriptReady?.(text, result.languageCode || null);
     } catch (error) {
       setStatus('error');
       setErrorMessage(error?.message || 'Transcription failed. Please try again.');
