@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import { Goal } from '../models/Goal.js';
+import { Plan } from '../models/Plan.js';
+import { Task } from '../models/Task.js';
 import { AppError } from '../utils/appError.js';
+import { assertGoalUnreferenced } from '../utils/goalDeletionPolicy.js';
 
 const FIELDS = new Set(['title', 'description', 'status', 'deadline']);
 const STATUSES = Goal.schema.path('status').enumValues;
@@ -92,7 +95,44 @@ export async function updateGoal(id, body) {
 
 export async function deleteGoal(id) {
   validateId(id);
-  const goal = await Goal.findByIdAndDelete(id);
-  if (!goal) throw new AppError('Goal not found.', { statusCode: 404, code: 'GOAL_NOT_FOUND' });
-  return goal;
+  if (mongoose.connection.readyState !== 1) {
+    throw new AppError('The database is unavailable. The goal was not deleted.', {
+      statusCode: 503,
+      code: 'DATABASE_UNAVAILABLE',
+    });
+  }
+
+  const topology = mongoose.connection.getClient().topology?.description?.type;
+  if (!['ReplicaSetWithPrimary', 'Sharded', 'LoadBalanced'].includes(topology)) {
+    throw new AppError('Goal deletion requires MongoDB transaction support to protect saved plans and tasks.', {
+      statusCode: 503,
+      code: 'GOAL_DELETE_REQUIRES_TRANSACTIONS',
+    });
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let deletedGoal;
+    await session.withTransaction(async () => {
+      const goal = await Goal.findById(id).session(session);
+      if (!goal) {
+        throw new AppError('Goal not found.', { statusCode: 404, code: 'GOAL_NOT_FOUND' });
+      }
+      const [hasPlan, hasTask] = await Promise.all([
+        Plan.exists({ associatedGoal: goal._id }).session(session),
+        Task.exists({ associatedGoal: goal._id }).session(session),
+      ]);
+      assertGoalUnreferenced({ hasPlan: Boolean(hasPlan), hasTask: Boolean(hasTask) });
+      deletedGoal = await Goal.findOneAndDelete({ _id: goal._id }).session(session);
+      if (!deletedGoal) {
+        throw new AppError('The goal changed while deletion was in progress. Please retry.', {
+          statusCode: 409,
+          code: 'GOAL_CHANGED',
+        });
+      }
+    });
+    return deletedGoal;
+  } finally {
+    await session.endSession();
+  }
 }

@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifyAgentIntent } from './agentIntent.js';
+
+test('accepts clear English productivity planning requests', () => {
+  for (const text of [
+    'Help me learn JavaScript in 10 days.',
+    'Create a five-day project plan.',
+    'I want to prepare for a coding interview.',
+    'Help me become more productive.',
+  ]) {
+    assert.equal(classifyAgentIntent(text).intent, 'productivity-plan');
+  }
+});
+
+test('accepts native and romanized Kannada planning requests', () => {
+  assert.deepEqual(classifyAgentIntent('ನಾನು ಜಾವಾಸ್ಕ್ರಿಪ್ಟ್ ಕಲಿಯಬೇಕು.').intent, 'productivity-plan');
+  const romanized = classifyAgentIntent('Nanu JavaScript interview ge tayaragabeku.');
+  assert.equal(romanized.intent, 'productivity-plan');
+  assert.equal(romanized.languageCode, 'kn-IN');
+});
+
+test('rejects resource lookup and general information as plan requests', () => {
+  assert.equal(classifyAgentIntent('Give me a link to watch a YouTube tutorial.').intent, 'external-resource');
+  assert.equal(classifyAgentIntent('Find an article about JavaScript.').intent, 'external-resource');
+  assert.equal(classifyAgentIntent('Show me documentation for React.').intent, 'external-resource');
+  assert.equal(classifyAgentIntent('What is a JavaScript closure?').intent, 'general');
+});
+
+test('keeps mixed planning and resource requests in the planning flow', () => {
+  assert.equal(
+    classifyAgentIntent('Create a five-day plan that includes watching a YouTube course.').intent,
+    'productivity-plan',
+  );
+});

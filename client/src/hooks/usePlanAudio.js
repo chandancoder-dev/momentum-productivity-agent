@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { synthesizeSpeech } from '../services/api.js';
+import { splitSpeechText } from '../utils/splitSpeechText.js';
 
 function buildPlanSpeechText(plan) {
   return [
@@ -21,7 +22,7 @@ export function usePlanAudio(plan, languageCode) {
   const [error, setError] = useState('');
   const [audioReady, setAudioReady] = useState(false);
   const audioRef = useRef(null);
-  const objectUrlRef = useRef(null);
+  const objectUrlRef = useRef([]);
   const requestControllerRef = useRef(null);
 
   const releaseAudio = useCallback(() => {
@@ -29,12 +30,14 @@ export function usePlanAudio(plan, languageCode) {
     requestControllerRef.current = null;
     if (audioRef.current) {
       audioRef.current.pause();
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
       audioRef.current = null;
     }
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-    objectUrlRef.current = null;
+    objectUrlRef.current.forEach((url) => URL.revokeObjectURL(url));
+    objectUrlRef.current = [];
   }, []);
 
   useEffect(() => {
@@ -58,11 +61,41 @@ export function usePlanAudio(plan, languageCode) {
     }
   }, []);
 
+  const playChunk = useCallback(async (index) => {
+    const url = objectUrlRef.current[index];
+    if (!url) {
+      setStatus('ended');
+      return;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    const audio = new Audio(url);
+    audio.preload = 'auto';
+    audioRef.current = audio;
+    audio.onended = () => {
+      if (index + 1 < objectUrlRef.current.length) {
+        void playChunk(index + 1);
+      } else {
+        setStatus('ended');
+      }
+    };
+    audio.onerror = () => {
+      setStatus('error');
+      setError('Audio could not be played. Please select Listen to try again.');
+    };
+    await playAudio(audio);
+  }, [playAudio]);
+
   const togglePlayback = useCallback(async () => {
     if (status === 'loading') return;
     setError('');
 
-    if (audioRef.current) {
+    if (audioRef.current && status !== 'ended' && status !== 'stopped' && status !== 'error') {
       if (!audioRef.current.paused) {
         audioRef.current.pause();
         setStatus('paused');
@@ -72,37 +105,41 @@ export function usePlanAudio(plan, languageCode) {
       return;
     }
 
+    if (audioReady && objectUrlRef.current.length) {
+      await playChunk(0);
+      return;
+    }
+
     const controller = new AbortController();
     requestControllerRef.current = controller;
     setStatus('loading');
+    const urls = [];
     try {
-      const audioBlob = await synthesizeSpeech(
-        { text: speechText, languageCode },
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted) return;
-
-      const objectUrl = URL.createObjectURL(audioBlob);
-      const audio = new Audio(objectUrl);
-      audio.preload = 'auto';
-      audio.addEventListener('ended', () => setStatus('ended'));
-      audio.addEventListener('error', () => {
-        setStatus('error');
-        setError('Audio could not be played. Please select Listen to try again.');
-      });
-      objectUrlRef.current = objectUrl;
-      audioRef.current = audio;
+      const chunks = splitSpeechText(speechText);
+      if (!chunks.length) throw new Error('This plan does not contain text to read aloud.');
+      for (const text of chunks) {
+        if (controller.signal.aborted) return;
+        const audioBlob = await synthesizeSpeech(
+          { text, languageCode },
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        urls.push(URL.createObjectURL(audioBlob));
+        objectUrlRef.current = [...urls];
+      }
       setAudioReady(true);
       requestControllerRef.current = null;
-      await playAudio(audio);
+      await playChunk(0);
     } catch (requestError) {
       if (requestError?.name === 'AbortError') return;
+      objectUrlRef.current.forEach((url) => URL.revokeObjectURL(url));
+      objectUrlRef.current = [];
       setStatus('error');
       setError(requestError?.message || 'Could not generate audio for this plan.');
     } finally {
       if (requestControllerRef.current === controller) requestControllerRef.current = null;
     }
-  }, [languageCode, playAudio, speechText, status]);
+  }, [audioReady, languageCode, playAudio, playChunk, speechText, status]);
 
   const stop = useCallback(() => {
     if (!audioRef.current) return;
@@ -113,11 +150,8 @@ export function usePlanAudio(plan, languageCode) {
 
   const replay = useCallback(() => {
     const audio = audioRef.current;
-    if (audio) {
-      audio.currentTime = 0;
-      void playAudio(audio);
-    }
-  }, [playAudio]);
+    if (audio || objectUrlRef.current.length) void playChunk(0);
+  }, [playChunk]);
 
   return { status, error, audioReady, togglePlayback, stop, replay };
 }

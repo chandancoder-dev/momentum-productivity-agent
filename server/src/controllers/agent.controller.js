@@ -2,6 +2,7 @@ import { generateExecutionPlan } from '../services/sarvam.service.js';
 import { persistGeneratedPlan } from '../services/plan.service.js';
 import { AppError } from '../utils/appError.js';
 import { detectLanguageCode, normalizeLanguageCode } from '../utils/language.js';
+import { classifyAgentIntent, getUnsupportedIntentMessage } from '../utils/agentIntent.js';
 import {
   extractAvailabilityFromText,
   extractRequestedPlanDays,
@@ -184,6 +185,35 @@ function validatePlanInput(body) {
 
 export async function createAgentPlan(req, res, next) {
   try {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      throw new AppError('Request body must be a JSON object.', {
+        statusCode: 400,
+        code: 'INVALID_INPUT',
+      });
+    }
+    if (typeof req.body.goal !== 'string' || req.body.goal.trim().length < 3) {
+      throw new AppError('Please describe your goal in at least 3 characters.', {
+        statusCode: 400,
+        code: 'INVALID_INPUT',
+      });
+    }
+    if (req.body.goal.trim().length > 1000) {
+      throw new AppError('Goal must be 1,000 characters or fewer.', {
+        statusCode: 400,
+        code: 'INVALID_INPUT',
+      });
+    }
+
+    const intent = classifyAgentIntent(req.body?.goal, req.body?.languageCode);
+    if (intent.intent !== 'productivity-plan') {
+      return res.status(200).json({
+        supported: false,
+        intent: intent.intent,
+        languageCode: intent.languageCode,
+        message: getUnsupportedIntentMessage(intent.intent, intent.languageCode),
+      });
+    }
+
     const input = validatePlanInput(req.body);
 
     if (input.needsClarification) {
