@@ -1,4 +1,6 @@
-const SUPPORTED_PLAN_LANGUAGES = new Set(['en-IN', 'kn-IN']);
+import { PLAN_OUTPUT_LANGUAGE_CODES } from './supportedLanguages.js';
+
+const SUPPORTED_PLAN_LANGUAGES = new Set(PLAN_OUTPUT_LANGUAGE_CODES);
 const ROMANIZED_KANNADA_TERMS = new Set([
   'naanu', 'nanu', 'nanage', 'nanna', 'neevu', 'nimma', 'avaru', 'beku', 'bekagide', 'agbeku', 'aagbeku',
   'maadu', 'maadi', 'madi', 'madalu', 'maadalu', 'madbeku', 'maadbeku', 'madona',

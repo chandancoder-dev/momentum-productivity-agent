@@ -1,4 +1,6 @@
-const SUPPORTED_LANGUAGE_CODES = Object.freeze(['en-IN', 'kn-IN']);
+export const SUPPORTED_LANGUAGE_CODES = Object.freeze([
+  'en-IN', 'hi-IN', 'bn-IN', 'gu-IN', 'mr-IN', 'ta-IN', 'te-IN', 'kn-IN', 'ml-IN', 'pa-IN', 'od-IN',
+]);
 const ROMANIZED_KANNADA_TERMS = new Set([
   'naanu', 'nanu', 'nanage', 'nanna', 'neevu', 'nimma', 'avaru', 'beku', 'bekagide', 'agbeku', 'aagbeku',
   'maadu', 'maadi', 'madi', 'madalu', 'maadalu', 'madbeku', 'maadbeku', 'madona',
@@ -16,9 +18,22 @@ const ENGLISH_TERMS = new Set([
 export function normalizeLanguageCode(value) {
   if (typeof value !== 'string') return null;
   const normalized = value.trim().toLowerCase();
-  if (normalized === 'en-in' || normalized === 'en' || normalized === 'english') return 'en-IN';
-  if (normalized === 'kn-in' || normalized === 'kn' || normalized === 'kannada') return 'kn-IN';
-  return null;
+  const aliases = {
+    en: 'en-IN', english: 'en-IN',
+    hi: 'hi-IN', hindi: 'hi-IN',
+    bn: 'bn-IN', bengali: 'bn-IN',
+    gu: 'gu-IN', gujarati: 'gu-IN',
+    mr: 'mr-IN', marathi: 'mr-IN',
+    ta: 'ta-IN', tamil: 'ta-IN',
+    te: 'te-IN', telugu: 'te-IN',
+    kn: 'kn-IN', kannada: 'kn-IN',
+    ml: 'ml-IN', malayalam: 'ml-IN',
+    pa: 'pa-IN', punjabi: 'pa-IN',
+    od: 'od-IN', odia: 'od-IN',
+  };
+  if (Object.hasOwn(aliases, normalized)) return aliases[normalized];
+  const code = SUPPORTED_LANGUAGE_CODES.find((supported) => supported.toLowerCase() === normalized);
+  return code || null;
 }
 
 export function detectLanguageCode(text) {

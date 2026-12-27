@@ -161,3 +161,27 @@ test('hands reviewed OCR text to the existing structured Sarvam planner as untru
   assert.match(requestBody.messages[1].content, /Variables, arrays, and functions\./);
   assert.match(requestBody.messages[1].content, /&lt;\/DOCUMENT_REFERENCE&gt;/);
 });
+
+test('validates and returns a generated plan in a selected non-English, non-Kannada language', async () => {
+  calls = [];
+  globalThis.__documentFetchResponse = () => response({
+    model: 'sarvam-105b',
+    choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      goalSummary: 'अपने अध्ययन लक्ष्य को पूरा करें।',
+      planTitle: 'दैनिक अध्ययन योजना',
+      deadline: null,
+      tasks: [{ day: 1, title: 'पहला अध्याय ध्यान से पढ़ें', description: 'मुख्य अवधारणाएँ पढ़ें और संक्षिप्त नोट्स बनाएँ।', estimatedMinutes: 60, priority: 'high' }],
+      nextAction: 'पहले अध्याय की सामग्री खोलें।',
+      encouragement: 'नियमित अभ्यास से प्रगति होगी।',
+    }) } }],
+  });
+  const result = await generateExecutionPlan({
+    goal: 'मेरे नोट्स से एक दिन की योजना बनाएं।',
+    languageCode: 'hi-IN',
+    requestedDays: 1,
+    dailyAvailableMinutes: 60,
+    referenceMaterial: 'अध्याय एक और मुख्य अवधारणाएँ।',
+  });
+  assert.equal(result.plan.languageCode, 'hi-IN');
+  assert.equal(result.plan.tasks.length, 1);
+});

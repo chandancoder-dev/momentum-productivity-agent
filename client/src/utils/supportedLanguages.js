@@ -1,0 +1,41 @@
+export const DOCUMENT_LANGUAGES = Object.freeze([
+  ['en-IN', 'English'],
+  ['hi-IN', 'Hindi'],
+  ['bn-IN', 'Bengali'],
+  ['ta-IN', 'Tamil'],
+  ['te-IN', 'Telugu'],
+  ['mr-IN', 'Marathi'],
+  ['gu-IN', 'Gujarati'],
+  ['kn-IN', 'Kannada'],
+  ['ml-IN', 'Malayalam'],
+  ['od-IN', 'Odia'],
+  ['pa-IN', 'Punjabi'],
+  ['as-IN', 'Assamese'],
+  ['brx-IN', 'Bodo'],
+  ['doi-IN', 'Dogri'],
+  ['ks-IN', 'Kashmiri'],
+  ['kok-IN', 'Konkani'],
+  ['mai-IN', 'Maithili'],
+  ['mni-IN', 'Manipuri'],
+  ['ne-IN', 'Nepali'],
+  ['sa-IN', 'Sanskrit'],
+  ['sat-IN', 'Santali'],
+  ['sd-IN', 'Sindhi'],
+  ['ur-IN', 'Urdu'],
+]);
+
+export const PLAN_OUTPUT_LANGUAGES = Object.freeze([
+  ['en-IN', 'English'],
+  ['hi-IN', 'Hindi'],
+  ['bn-IN', 'Bengali'],
+  ['gu-IN', 'Gujarati'],
+  ['mr-IN', 'Marathi'],
+  ['ta-IN', 'Tamil'],
+  ['te-IN', 'Telugu'],
+  ['kn-IN', 'Kannada'],
+  ['ml-IN', 'Malayalam'],
+  ['pa-IN', 'Punjabi'],
+  ['od-IN', 'Odia'],
+]);
+
+export const PLAN_OUTPUT_LANGUAGE_CODES = Object.freeze(PLAN_OUTPUT_LANGUAGES.map(([code]) => code));
