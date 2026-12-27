@@ -13,6 +13,17 @@ test('accepts clear English productivity planning requests', () => {
   }
 });
 
+test('recognizes common finish and delivery goals as productivity plans', () => {
+  for (const text of [
+    'I want to finish my project this week.',
+    'I need to pass my JavaScript interview.',
+    'I have to write a portfolio by Friday.',
+    'Help me organize my study schedule.',
+  ]) {
+    assert.equal(classifyAgentIntent(text).intent, 'productivity-plan', text);
+  }
+});
+
 test('accepts native and romanized Kannada planning requests', () => {
   assert.deepEqual(classifyAgentIntent('ನಾನು ಜಾವಾಸ್ಕ್ರಿಪ್ಟ್ ಕಲಿಯಬೇಕು.').intent, 'productivity-plan');
   const romanized = classifyAgentIntent('Nanu JavaScript interview ge tayaragabeku.');

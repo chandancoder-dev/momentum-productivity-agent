@@ -338,7 +338,7 @@ function buildRepairMessage(failure, { languageCode, requestedDays, dailyAvailab
   const rules = [
     'Repair the previous response and return a complete JSON object using the existing plan contract.',
     `Fix these validation issues: ${failure.missingFields.join(', ')}.`,
-    'Every task must include numeric day, non-empty title, non-empty description, numeric estimatedMinutes, and priority exactly high, medium, or low.',
+    'Every task must include an integer day, non-empty title, non-empty description, an integer estimatedMinutes from 15 through 240 inclusive, and priority exactly high, medium, or low.',
     `All user-facing values must be in ${LANGUAGE_NAMES[languageCode] || 'English'} using its native script; keep JSON keys and priority values in English.`,
   ];
   if (requestedDays) rules.push(`Return exactly ${requestedDays} tasks with days 1 through ${requestedDays}, one task per day.`);
