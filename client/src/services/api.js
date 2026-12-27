@@ -24,7 +24,7 @@ export class ApiError extends Error {
  * Performs a JSON request against the Momentum backend API.
  */
 export async function apiRequest(path, options = {}) {
-  const { timeoutMs = 4500, signal: externalSignal, headers, ...rest } = options;
+  const { timeoutMs = 10000, signal: externalSignal, headers, ...rest } = options;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -48,8 +48,10 @@ export async function apiRequest(path, options = {}) {
     });
 
     let data = null;
+    let responseText = '';
     try {
-      data = await response.json();
+      responseText = await response.text();
+      data = JSON.parse(responseText);
     } catch {
       data = null;
     }
@@ -57,11 +59,17 @@ export async function apiRequest(path, options = {}) {
     if (!response.ok) {
       const serverMessage = data?.error?.message;
       const serverCode = data?.error?.code || 'HTTP_ERROR';
+      const isProxyFailure =
+        response.status === 500 &&
+        data === null &&
+        /ECONNREFUSED|proxy error|http proxy error/i.test(responseText);
       throw new ApiError(
-        serverMessage || `Request failed (${response.status} ${response.statusText})`,
+        serverMessage || (isProxyFailure
+          ? 'The frontend could not connect to the backend. Make sure Express is running on port 5000.'
+          : `Request failed (${response.status} ${response.statusText})`),
         {
           status: response.status,
-          code: serverCode,
+          code: isProxyFailure ? 'BACKEND_UNAVAILABLE' : serverCode,
           retryAfterSeconds:
             Number(data?.error?.retryAfterSeconds) || Number(response.headers.get('retry-after')) || null,
         },
@@ -189,7 +197,7 @@ export function checkBackendHealth(options) {
 }
 
 export async function getGoals(options = {}) {
-  const response = await apiRequest('/api/goals', options);
+  const response = await apiRequest('/api/goals', { timeoutMs: 15000, ...options });
   return response.goals || [];
 }
 
@@ -218,7 +226,7 @@ export async function getTasks(filters = {}, options = {}) {
   if (filters.associatedGoal) query.set('associatedGoal', filters.associatedGoal);
   if (filters.status) query.set('status', filters.status);
   const suffix = query.size ? `?${query.toString()}` : '';
-  const response = await apiRequest(`/api/tasks${suffix}`, options);
+  const response = await apiRequest(`/api/tasks${suffix}`, { timeoutMs: 15000, ...options });
   return response.tasks || [];
 }
 
@@ -258,7 +266,7 @@ export async function deleteTask(id, options = {}) {
 }
 
 export async function getPlans(options = {}) {
-  const response = await apiRequest('/api/plans', options);
+  const response = await apiRequest('/api/plans', { timeoutMs: 15000, ...options });
   return response.plans || [];
 }
 
