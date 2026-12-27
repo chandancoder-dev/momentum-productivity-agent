@@ -13,7 +13,7 @@ const planSchema = new mongoose.Schema({
   },
   languageCode: {
     type: String,
-    enum: ['en-IN', 'kn-IN'],
+    enum: ['en-IN', 'hi-IN', 'bn-IN', 'gu-IN', 'mr-IN', 'ta-IN', 'te-IN', 'kn-IN', 'ml-IN', 'pa-IN', 'od-IN'],
     default: null,
   },
   deadline: {

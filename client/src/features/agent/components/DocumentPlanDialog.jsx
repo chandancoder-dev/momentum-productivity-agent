@@ -2,14 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CloseIcon, LoaderIcon } from '../../../components/Icons.jsx';
 import { generateAgentPlan, getDocumentParseStatus, submitDocumentParse } from '../../../services/api.js';
 import { formatDocumentFileSize, validateDocumentSelection } from '../../../utils/documentFile.js';
-const DOCUMENT_LANGUAGES = [
-  ['en-IN', 'English'], ['as-IN', 'Assamese'], ['bn-IN', 'Bengali'], ['brx-IN', 'Bodo'],
-  ['doi-IN', 'Dogri'], ['gu-IN', 'Gujarati'], ['hi-IN', 'Hindi'], ['kn-IN', 'Kannada'],
-  ['ks-IN', 'Kashmiri'], ['kok-IN', 'Konkani'], ['mai-IN', 'Maithili'], ['mni-IN', 'Manipuri'],
-  ['mr-IN', 'Marathi'], ['ne-IN', 'Nepali'], ['od-IN', 'Odia'], ['pa-IN', 'Punjabi'],
-  ['sa-IN', 'Sanskrit'], ['sat-IN', 'Santali'], ['sd-IN', 'Sindhi'], ['ta-IN', 'Tamil'],
-  ['te-IN', 'Telugu'], ['ur-IN', 'Urdu'], ['ml-IN', 'Malayalam'],
-];
+import { hoursToMinutes } from '../../../utils/planPreferences.js';
+import { DOCUMENT_LANGUAGES, PLAN_OUTPUT_LANGUAGES } from '../../../utils/supportedLanguages.js';
 
 function wait(milliseconds, signal) {
   return new Promise((resolve, reject) => {
@@ -49,7 +43,7 @@ export function DocumentPlanDialog({ onClose, onPlanCreated }) {
   const [extractedText, setExtractedText] = useState('');
   const [goal, setGoal] = useState('');
   const [days, setDays] = useState('5');
-  const [dailyMinutes, setDailyMinutes] = useState('60');
+  const [dailyHours, setDailyHours] = useState('1');
   const [planLanguage, setPlanLanguage] = useState('en-IN');
   const [error, setError] = useState('');
   const [isParsing, setIsParsing] = useState(false);
@@ -58,7 +52,14 @@ export function DocumentPlanDialog({ onClose, onPlanCreated }) {
   const fileInputRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
 
-  useEffect(() => () => requestControllerRef.current?.abort(), []);
+  useEffect(() => {
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      requestControllerRef.current?.abort();
+    };
+  }, []);
 
   const chooseFile = (nextFile) => {
     setError('');
@@ -152,14 +153,14 @@ export function DocumentPlanDialog({ onClose, onPlanCreated }) {
   const handleGenerate = async (event) => {
     event.preventDefault();
     const dayCount = Number(days);
-    const minutes = Number(dailyMinutes);
+    const minutes = hoursToMinutes(dailyHours);
     if (isGenerating || !goal.trim() || !extractedText.trim()) return;
     if (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > 30) {
       setError('Choose a plan duration from 1 to 30 days.');
       return;
     }
-    if (!Number.isInteger(minutes) || minutes < 15 || minutes > 720) {
-      setError('Available study time must be 15 minutes to 12 hours per day.');
+    if (minutes === null) {
+      setError('Enter more than 0 and up to 24 hours in half-hour increments.');
       return;
     }
 
@@ -193,12 +194,12 @@ export function DocumentPlanDialog({ onClose, onPlanCreated }) {
   const extractedLength = [...extractedText].length;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/45 p-3 backdrop-blur-[2px] sm:p-6">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto overscroll-contain bg-ink/45 p-3 backdrop-blur-[2px] sm:p-6">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="document-plan-title"
-        className="flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xl"
+        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xl"
       >
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border-subtle bg-mint-pale px-5 py-4 sm:px-6">
           <div>
@@ -211,13 +212,13 @@ export function DocumentPlanDialog({ onClose, onPlanCreated }) {
             onClick={close}
             disabled={isGenerating}
             aria-label="Close notes to plan"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-mint-soft disabled:opacity-50"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-mint-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
         </header>
 
-        <div className="scroll-region min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="scroll-region min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
           <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
             {['Upload', 'Review', 'Plan'].map((label, index) => {
               const active = (step === 'upload' && index === 0) || (step === 'review' && index === 1) || (['configure', 'generating', 'done'].includes(step) && index === 2);
@@ -290,9 +291,9 @@ export function DocumentPlanDialog({ onClose, onPlanCreated }) {
                 <span className="text-[11px] font-semibold text-ink">Extracted content · {extractedLength.toLocaleString()} characters</span>
                 <textarea value={extractedText} onChange={(event) => setExtractedText(event.target.value)} rows={12} className="scroll-region w-full resize-y rounded-xl border border-border-subtle bg-surface px-3 py-3 font-mono text-xs leading-relaxed text-ink focus:border-primary focus:outline-none" />
               </label>
-              <div className="flex flex-wrap justify-between gap-2">
-                <button type="button" onClick={() => { setStep('upload'); setFile(null); setExtractedText(''); }} className="rounded-xl border border-border-subtle px-4 py-2.5 text-xs font-semibold text-ink-secondary hover:bg-canvas">Choose another document</button>
-                <button type="button" onClick={() => setStep('configure')} disabled={!extractedText.trim()} className="rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-primary-deep disabled:opacity-50">Continue to plan settings</button>
+              <div className="sticky bottom-0 -mx-5 flex flex-wrap justify-between gap-2 border-t border-border-subtle bg-surface/95 px-5 pb-1 pt-3 backdrop-blur-sm sm:-mx-6 sm:px-6">
+                <button type="button" onClick={() => { setStep('upload'); setFile(null); setExtractedText(''); }} className="rounded-xl border border-border-subtle px-4 py-2.5 text-xs font-semibold text-ink-secondary hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Choose another document</button>
+                <button type="button" onClick={() => setStep('configure')} disabled={!extractedText.trim()} className="rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">Continue to plan settings</button>
               </div>
             </div>
           )}
@@ -311,13 +312,13 @@ export function DocumentPlanDialog({ onClose, onPlanCreated }) {
               </label>
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="space-y-1.5"><span className="block text-[11px] font-semibold text-ink">Duration (days)</span><input type="number" min="1" max="30" step="1" value={days} onChange={(event) => setDays(event.target.value)} disabled={isGenerating} className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2.5 text-xs text-ink" /></label>
-                <label className="space-y-1.5"><span className="block text-[11px] font-semibold text-ink">Minutes per day</span><input type="number" min="15" max="720" step="15" value={dailyMinutes} onChange={(event) => setDailyMinutes(event.target.value)} disabled={isGenerating} className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2.5 text-xs text-ink" /></label>
-                <label className="space-y-1.5"><span className="block text-[11px] font-semibold text-ink">Plan language</span><select value={planLanguage} onChange={(event) => setPlanLanguage(event.target.value)} disabled={isGenerating} className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2.5 text-xs text-ink"><option value="en-IN">English</option><option value="kn-IN">Kannada</option></select></label>
+                <label className="space-y-1.5"><span className="block text-[11px] font-semibold text-ink">Hours per day</span><input type="number" min="0.5" max="24" step="0.5" value={dailyHours} onChange={(event) => setDailyHours(event.target.value)} disabled={isGenerating} inputMode="decimal" className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2.5 text-xs text-ink focus:border-primary focus:outline-none" /></label>
+                <label className="space-y-1.5"><span className="block text-[11px] font-semibold text-ink">Plan language</span><select value={planLanguage} onChange={(event) => setPlanLanguage(event.target.value)} disabled={isGenerating} className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2.5 text-xs text-ink focus:border-primary focus:outline-none">{PLAN_OUTPUT_LANGUAGES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
               </div>
               {isGenerating && <p className="flex items-center gap-2 rounded-xl bg-mint-pale px-3.5 py-3 text-xs font-medium text-primary-deep" role="status"><LoaderIcon className="h-4 w-4 animate-spin" />Sarvam 105B is creating and saving your study plan…</p>}
-              <div className="flex flex-wrap justify-between gap-2">
-                <button type="button" onClick={() => setStep('review')} disabled={isGenerating} className="rounded-xl border border-border-subtle px-4 py-2.5 text-xs font-semibold text-ink-secondary hover:bg-canvas disabled:opacity-50">Back to extracted text</button>
-                <button type="submit" disabled={isGenerating || !goal.trim() || !extractedText.trim() || extractedLength > 12000} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-primary-deep disabled:cursor-not-allowed disabled:opacity-50">{isGenerating && <LoaderIcon className="h-4 w-4 animate-spin" />}{isGenerating ? 'Generating…' : 'Generate Plan from Notes'}</button>
+              <div className="sticky bottom-0 -mx-5 flex flex-wrap justify-between gap-2 border-t border-border-subtle bg-surface/95 px-5 pb-1 pt-3 backdrop-blur-sm sm:-mx-6 sm:px-6">
+                <button type="button" onClick={() => setStep('review')} disabled={isGenerating} className="rounded-xl border border-border-subtle px-4 py-2.5 text-xs font-semibold text-ink-secondary hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">Back to extracted text</button>
+                <button type="submit" disabled={isGenerating || !goal.trim() || !extractedText.trim() || extractedLength > 12000} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50">{isGenerating && <LoaderIcon className="h-4 w-4 animate-spin" />}{isGenerating ? 'Generating…' : 'Generate Plan from Notes'}</button>
               </div>
             </form>
           )}

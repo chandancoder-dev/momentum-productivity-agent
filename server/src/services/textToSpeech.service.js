@@ -30,9 +30,9 @@ function validateTextToSpeechInput(text, languageCode) {
 
   const speakersByLanguage = getSpeakersByLanguage();
   if (!Object.hasOwn(speakersByLanguage, languageCode)) {
-    throw new AppError('Language code must be en-IN or kn-IN.', {
+    throw new AppError('Audio playback is not configured for this plan language yet. This plan remains available as text.', {
       statusCode: 400,
-      code: 'TTS_UNSUPPORTED_LANGUAGE',
+      code: 'TTS_VOICE_NOT_CONFIGURED',
     });
   }
 

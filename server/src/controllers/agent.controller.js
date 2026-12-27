@@ -11,7 +11,7 @@ import {
 } from '../utils/duration.js';
 
 const MIN_MINUTES = 15;
-const MAX_DAILY_MINUTES = 720;
+const MAX_DAILY_MINUTES = 1440;
 const MAX_TOTAL_MINUTES = 20000;
 const MAX_REFERENCE_MATERIAL_CHARS = 12000;
 
@@ -79,7 +79,7 @@ function validatePlanInput(body) {
   if (!normalizedLanguageCode) {
     throw new AppError(
       suppliedLanguageCode
-        ? 'Language code must be en-IN or kn-IN.'
+        ? 'Choose one of the supported plan languages: English, Hindi, Bengali, Gujarati, Marathi, Tamil, Telugu, Kannada, Malayalam, Punjabi, or Odia.'
         : 'Momentum could not identify the input language. Choose English or Kannada and try again.',
       {
         statusCode: 400,
@@ -126,7 +126,7 @@ function validatePlanInput(body) {
     }
     if (parsed < MIN_MINUTES || parsed > MAX_DAILY_MINUTES) {
       throw new AppError(
-        `Daily available time must be between ${MIN_MINUTES} minutes and 12 hours (${MAX_DAILY_MINUTES} minutes).`,
+        `Daily available time must be between ${MIN_MINUTES} minutes and 24 hours (${MAX_DAILY_MINUTES} minutes).`,
         { statusCode: 400, code: 'INVALID_INPUT' },
       );
     }
@@ -158,7 +158,7 @@ function validatePlanInput(body) {
       if (extracted.scope === 'daily') {
         if (extracted.minutes < MIN_MINUTES || extracted.minutes > MAX_DAILY_MINUTES) {
           throw new AppError(
-            `Daily available time must be between ${MIN_MINUTES} minutes and 12 hours (${MAX_DAILY_MINUTES} minutes).`,
+            `Daily available time must be between ${MIN_MINUTES} minutes and 24 hours (${MAX_DAILY_MINUTES} minutes).`,
             { statusCode: 400, code: 'INVALID_INPUT' },
           );
         }
