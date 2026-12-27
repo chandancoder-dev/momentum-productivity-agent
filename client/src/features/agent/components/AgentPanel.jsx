@@ -7,6 +7,7 @@ import {
 } from '../../../components/Icons.jsx';
 import { useVoiceInput } from '../../../hooks/useVoiceInput.js';
 import { deletePlan, generateAgentPlan, getPlan, getPlans } from '../../../services/api.js';
+import { associatePlanLanguage } from '../../../utils/planLanguage.js';
 import {
   INITIAL_AGENT_MESSAGES,
   SUGGESTED_PROMPTS,
@@ -51,7 +52,9 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
     setPlansError('');
     try {
       const plans = await getPlans();
-      if (requestId === savedPlansRequestRef.current) setSavedPlans(plans);
+      if (requestId === savedPlansRequestRef.current) {
+        setSavedPlans(plans.map(associatePlanLanguage));
+      }
     } catch (error) {
       if (requestId === savedPlansRequestRef.current) {
         setPlansError(error?.message || 'Could not load your saved plans.');
@@ -106,7 +109,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
     setPlansError('');
     setPlansNotice('');
     try {
-      const plan = await getPlan(planId);
+      const plan = associatePlanLanguage(await getPlan(planId));
       setSelectedSavedPlanId(planId);
       shouldForceScrollRef.current = true;
       setMessages((previous) => [
@@ -259,7 +262,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
         return;
       }
 
-      const plan = response?.plan;
+      const plan = associatePlanLanguage(response?.plan);
       if (!plan || !Array.isArray(plan.tasks)) {
         throw new Error('Received an unexpected plan format from the server.');
       }
@@ -284,7 +287,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
       ]);
       setSelectedSavedPlanId(plan._id || '');
       setSavedPlans((previous) => [plan, ...previous.filter((item) => item._id !== plan._id)]);
-      onPlanSaved?.(response);
+      onPlanSaved?.({ ...response, plan });
     } catch (error) {
       setMessages((prev) => [
         ...prev,

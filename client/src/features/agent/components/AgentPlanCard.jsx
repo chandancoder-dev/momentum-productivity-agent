@@ -3,9 +3,15 @@ import {
   CalendarIcon,
   ClockIcon,
   LayersIcon,
+  LoaderIcon,
+  PauseIcon,
+  PlayIcon,
+  StopIcon,
   TargetIcon,
   TrendingUpIcon,
 } from '../../../components/Icons.jsx';
+import { usePlanAudio } from '../../../hooks/usePlanAudio.js';
+import { getPlanLanguageCode } from '../../../utils/planLanguage.js';
 
 function formatMinutes(minutes) {
   const value = Number(minutes) || 0;
@@ -16,6 +22,15 @@ function formatMinutes(minutes) {
 }
 
 export function AgentPlanCard({ plan, model }) {
+  const languageCode = getPlanLanguageCode(plan);
+  const {
+    status: audioStatus,
+    error: audioError,
+    audioReady,
+    togglePlayback,
+    stop,
+    replay,
+  } = usePlanAudio(plan, languageCode);
   const uniqueDays = new Set(plan.tasks.map((t) => t.day)).size;
   const totalMinutes = plan.tasks.reduce(
     (sum, task) => sum + (Number(task.estimatedMinutes) || 0),
@@ -45,6 +60,63 @@ export function AgentPlanCard({ plan, model }) {
           <span>{uniqueDays} {uniqueDays === 1 ? 'Day' : 'Days'} Plan</span>
         </span>
       </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={togglePlayback}
+          disabled={audioStatus === 'loading'}
+          aria-label={
+            audioStatus === 'playing'
+              ? 'Pause plan audio'
+              : audioStatus === 'paused'
+                ? 'Resume plan audio'
+                : 'Listen to plan'
+          }
+          className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-mint-soft bg-mint-pale px-3 py-2 text-xs font-semibold text-primary-deep transition-colors hover:bg-mint-soft disabled:cursor-wait disabled:opacity-70"
+        >
+          {audioStatus === 'loading' ? (
+            <LoaderIcon className="h-4 w-4 animate-spin" />
+          ) : audioStatus === 'playing' ? (
+            <PauseIcon className="h-4 w-4" />
+          ) : (
+            <PlayIcon className="h-4 w-4" />
+          )}
+          {audioStatus === 'loading'
+            ? 'Generating audio…'
+            : audioStatus === 'playing'
+              ? 'Pause'
+              : audioStatus === 'paused'
+                ? 'Resume'
+                : audioReady
+                  ? 'Listen again'
+                  : 'Listen'}
+        </button>
+        {audioReady && audioStatus !== 'playing' && (
+          <button
+            type="button"
+            onClick={replay}
+            className="rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-canvas"
+          >
+            Replay
+          </button>
+        )}
+        {audioReady && audioStatus !== 'stopped' && (
+          <button
+            type="button"
+            onClick={stop}
+            aria-label="Stop plan audio"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-canvas"
+          >
+            <StopIcon className="h-3.5 w-3.5" />
+            Stop
+          </button>
+        )}
+        <span className="text-[11px] text-ink-muted">{languageCode}</span>
+      </div>
+      {audioError && (
+        <p className="mt-2 text-xs text-[#a13b24]" role="alert">{audioError}</p>
+      )}
 
       {/* Summary metric chips matching approved reference */}
       <div className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
