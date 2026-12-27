@@ -1,21 +1,22 @@
 import { parseDurationToMinutes } from '../utils/duration.js';
 
-const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const configuredBaseUrl = import.meta.env?.VITE_API_BASE_URL?.trim();
 
 // In development, empty base URL uses Vite's /api proxy to http://localhost:5000.
 // Set VITE_API_BASE_URL to target a different backend host directly.
 export const API_BASE_URL = configuredBaseUrl
   ? configuredBaseUrl.replace(/\/$/, '')
-  : import.meta.env.DEV
+  : import.meta.env?.DEV
     ? ''
     : 'http://localhost:5000';
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = 'API_ERROR' } = {}) {
+  constructor(message, { status = 0, code = 'API_ERROR', retryAfterSeconds = null } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -61,6 +62,8 @@ export async function apiRequest(path, options = {}) {
         {
           status: response.status,
           code: serverCode,
+          retryAfterSeconds:
+            Number(data?.error?.retryAfterSeconds) || Number(response.headers.get('retry-after')) || null,
         },
       );
     }
@@ -259,6 +262,32 @@ export async function getPlans(options = {}) {
   return response.plans || [];
 }
 
+export function submitDocumentParse({ file, language, contentType }, options = {}) {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  formData.append('language', language);
+  formData.append('contentType', contentType);
+  const idempotencyKey =
+    options.idempotencyKey ||
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const { idempotencyKey: _key, ...requestOptions } = options;
+  return apiRequest('/api/documents/parse', {
+    ...requestOptions,
+    method: 'POST',
+    headers: { ...requestOptions.headers, 'Idempotency-Key': idempotencyKey },
+    body: formData,
+    timeoutMs: requestOptions.timeoutMs ?? 120000,
+  });
+}
+
+export function getDocumentParseStatus(jobId, options = {}) {
+  return apiRequest(`/api/documents/parse/${encodeURIComponent(jobId)}`, {
+    timeoutMs: 15000,
+    ...options,
+  });
+}
+
 export async function getPlan(id, options = {}) {
   const response = await apiRequest(`/api/plans/${encodeURIComponent(id)}`, options);
   return response.plan;
@@ -276,10 +305,11 @@ export async function deletePlan(id, options = {}) {
  * Converts natural-language durations into integer minutes before sending.
  */
 export function generateAgentPlan(
-  { goal, deadline, dailyAvailableMinutes, totalAvailableMinutes, languageCode },
+  { goal, deadline, dailyAvailableMinutes, totalAvailableMinutes, languageCode, referenceMaterial },
   options = {},
 ) {
   const payload = { goal, languageCode };
+  if (referenceMaterial !== undefined) payload.referenceMaterial = referenceMaterial;
   if (deadline) payload.deadline = deadline;
 
   if (
