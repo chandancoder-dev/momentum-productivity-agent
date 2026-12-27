@@ -17,4 +17,8 @@ export const env = {
   sarvamSttModelId: process.env.SARVAM_STT_MODEL_ID?.trim() || 'saaras:v4',
   sarvamSttTimeoutMs:
     Number.isFinite(parsedTimeout) && parsedTimeout >= 5000 ? parsedTimeout : 60000,
+  sarvamTtsEnglishSpeaker:
+    process.env.SARVAM_TTS_EN_SPEAKER?.trim() || 'ishita_enhi_companion',
+  sarvamTtsKannadaSpeaker:
+    process.env.SARVAM_TTS_KN_SPEAKER?.trim() || 'chaitra_kn_conversation',
 };
