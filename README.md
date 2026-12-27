@@ -4,26 +4,30 @@ Momentum helps turn goals into realistic daily actions. People often know what t
 
 **From intention → to an actionable plan → to consistent execution.**
 
-Momentum is being built as a personal productivity planner and companion, not just a chatbot or a static task list.
+Momentum is being built as a personal productivity planner and companion, not just a chatbot or a static task list. Users can also turn uploaded study material into reviewed, actionable learning plans.
 
 *Screenshots and a demo recording will be added after the final UI capture.*
 
-> 🚧 **Currently under development** — Momentum is being actively developed for the Sarvam Year-End Hackathon 2026. This README describes functionality implemented and verified so far; further improvements are in progress. The project is not presented as a fully launched or production-ready service.
+> 🚧 **Currently under development** — Momentum is being actively developed for the Sarvam Year-End Hackathon 2026. The latest milestone adds a Sarvam Document AI workflow that extracts uploaded study material, lets users review it, and sends it to the existing Sarvam 105B planner. Further improvements are in progress; this is not presented as a fully launched or production-ready service.
 
 ## The problem and the approach
 
 Large goals can be difficult to break into manageable steps. Without a clear next action, it is easy to procrastinate or lose consistency. Traditional task managers generally expect people to create that plan themselves.
 
-Momentum accepts a goal through text or voice and uses Sarvam 105B to produce a structured productivity plan with daily tasks, priorities, estimated time, and next steps. Users can save plans, manage the associated goals and tasks, and listen to generated guidance. English and Kannada support makes planning and voice interaction more accessible.
+Momentum accepts a goal through text or voice and uses Sarvam 105B to produce a structured productivity plan with daily tasks, priorities, estimated time, and next steps. Users can also upload notes or study documents, review the extracted content, and turn it into a plan. Plans are saved with their goals and tasks; Bulbul can read plans aloud where a speaker is configured.
 
 ## Implemented features
 
 - Structured AI-generated productivity plans with daily tasks and next actions.
-- English and Kannada plan generation; native Kannada and supported romanized Kannada detection. Ambiguous typed language can require an explicit choice.
+- Sarvam Document AI extraction for PDF, PNG, JPG/JPEG, TIFF, and DOCX study material, with an editable extracted-content review before plan generation.
+- Separate language selection for 23 document-extraction languages and 11 plan-output languages.
+- Document-to-plan preferences for goal, plan duration in days, available hours per day, and output language. Study time supports 0.5-hour increments from 0.5 to 24 hours and is converted to minutes for the existing planner API.
+- English and Kannada plan generation in the regular Agent flow; native Kannada and supported romanized Kannada detection. The document-to-plan flow also supports the 11 output languages listed below.
 - Microphone input transcribed through Saaras V4; the transcript can be edited before sending.
-- Bulbul V4 Flash speech output with configured English and Kannada voices.
+- Bulbul V4 Flash speech output with configured English and Kannada voices. Other supported plan languages remain available as text until a speaker is configured in Momentum.
 - Explicit Listen, Pause, Resume, Stop, and Replay controls; audio does not autoplay.
 - Long-plan speech split into sequential chunks of at most 2,500 Unicode characters per Sarvam request.
+- A responsive document modal with independently scrollable content, sticky actions, a resizable text preview, and page-scroll locking while open.
 - MongoDB persistence and retrieval for Goals, Plans, and Tasks.
 - Goal and task management, including task creation, editing, completion, and deletion; saved plans can be retrieved and deleted.
 - Goal deletion is blocked when a Plan or Task still references it.
@@ -32,27 +36,47 @@ Momentum accepts a goal through text or voice and uses Sarvam 105B to produce a 
 
 ## Sarvam integrations
 
-Sarvam is the AI platform used for Momentum's planning and voice features.
+Sarvam powers Momentum's planning, speech, and document-understanding features.
 
 | Product | Model in this implementation | Role |
 | --- | --- | --- |
 | Sarvam 105B | `sarvam-105b` | Interprets a productivity goal and returns a validated structured plan. Prompts require plan fields and tasks in the selected response language. |
 | Saaras | `saaras:v4` | Transcribes uploaded voice recordings and returns transcript language metadata for the agent flow. |
 | Bulbul | `bulbul:v4-flash` | Converts plan text to MP3 speech. Configured English and Kannada speakers are `ishita_enhi_companion` and `chaitra_kn_conversation`. |
-| Sarvam Vision through Document AI | Parse API default (`sarvam-vision-v1`) | Extracts printed and handwritten material from uploaded documents for user-reviewed document-to-plan workflows. |
+| Sarvam Vision through Document AI Parse | `sarvam-vision-v1` (Parse API default) | Sarvam Vision is the document-understanding model; Document AI Parse is the asynchronous API workflow Momentum uses to extract text and reading order from uploaded material. |
 
-The document workflow accepts PDF, PNG, JPG/JPEG, TIFF, and DOCX files, up to 100 MiB and 20 pages where page count can be determined before submission. Users choose a supported Sarvam Document AI language, select printed, handwritten, or mixed content, then review and edit extracted text before asking Sarvam 105B to create and save a plan. Original documents are held in backend memory for submission and are not saved as application records. OCR text is treated as untrusted reference material. Sarvam Voice Agents remain a separate planned Day 4 integration and are not implemented features.
+The document workflow accepts PDF, PNG, JPG/JPEG, TIFF, and DOCX files, up to 100 MiB and 20 pages where page count can be determined before submission. Users select a document language and printed, handwritten, or mixed content type, then review and edit extracted text before asking Sarvam 105B to create and save a plan. Original files are held in backend memory for submission and are not saved as Momentum application records. Extracted OCR is treated as untrusted reference material. Sarvam Voice Agents remain a separate planned Day 4 integration, not a completed feature.
 
-The API key is kept on the backend. The frontend requests speech from Momentum's API and does not call Sarvam with a secret.
+The Sarvam API key stays on the backend. The frontend calls Momentum's API and does not receive Sarvam credentials.
+
+### Document extraction languages
+
+Sarvam Document AI accepts these 23 BCP-47 language codes:
+
+| Language | Code | Language | Code | Language | Code |
+| --- | --- | --- | --- | --- | --- |
+| English | `en-IN` | Hindi | `hi-IN` | Bengali | `bn-IN` |
+| Tamil | `ta-IN` | Telugu | `te-IN` | Marathi | `mr-IN` |
+| Gujarati | `gu-IN` | Kannada | `kn-IN` | Malayalam | `ml-IN` |
+| Odia | `od-IN` | Punjabi | `pa-IN` | Assamese | `as-IN` |
+| Bodo | `brx-IN` | Dogri | `doi-IN` | Kashmiri | `ks-IN` |
+| Konkani | `kok-IN` | Maithili | `mai-IN` | Manipuri | `mni-IN` |
+| Nepali | `ne-IN` | Sanskrit | `sa-IN` | Santali | `sat-IN` |
+| Sindhi | `sd-IN` | Urdu | `ur-IN` |  |  |
+
+### Plan output languages
+
+The Document-to-Plan selector supports the 11 languages supported by Sarvam 105B and Bulbul V4 Flash: English (`en-IN`), Hindi (`hi-IN`), Bengali (`bn-IN`), Gujarati (`gu-IN`), Marathi (`mr-IN`), Tamil (`ta-IN`), Telugu (`te-IN`), Kannada (`kn-IN`), Malayalam (`ml-IN`), Punjabi (`pa-IN`), and Odia (`od-IN`). Momentum currently configures Bulbul speakers only for English (`ishita_enhi_companion`) and Kannada (`chaitra_kn_conversation`). Plans in the other output languages can be viewed and managed, but audio playback reports that no speaker is configured.
 
 ## How Momentum works
 
-1. A user enters a goal as text or records a voice message.
-2. Saaras transcribes voice input and supplies detected language metadata. The transcript remains editable in the composer.
-3. The backend checks the request intent. Clear productivity requests go to Sarvam 105B; unsupported requests receive a helpful response without plan generation.
-4. Sarvam 105B returns a structured plan. The backend validates it before saving the Goal, Plan, and associated Tasks in MongoDB.
-5. The frontend displays the saved plan and tasks. Users can retrieve plans and manage tasks through the API.
-6. When the user selects **Listen**, the frontend requests Bulbul speech with the plan's language code. Long text is chunked within the service limit and the MP3 chunks play in order.
+1. A user enters a goal as text or records a voice message. Saaras transcribes voice input and supplies detected language metadata; the transcript stays editable in the composer.
+2. For study material, the user opens **Create plan from notes**, uploads a supported document, and chooses its language and content type.
+3. Sarvam Document AI Parse processes the upload using Sarvam Vision. Momentum returns the extracted text for the user to review and edit.
+4. The user enters a goal, duration in days, available hours per day, and plan output language. The client converts hours to minutes for the existing planner request.
+5. Sarvam 105B returns a structured plan. The backend validates it before saving the Goal, Plan, and associated Tasks in MongoDB.
+6. The frontend displays the saved plan and tasks. Users can retrieve plans and manage tasks through the existing API.
+7. When the user selects **Listen**, the frontend requests Bulbul speech with the saved plan language. Long text is chunked within the service limit and MP3 chunks play in order; playback is available for configured English and Kannada speakers.
 
 ```mermaid
 flowchart LR
@@ -61,6 +85,12 @@ flowchart LR
     API -->|Transcription request| Saaras[Saaras V4]
     Saaras -->|Transcript and language| API
     Client -->|Goal and language| API
+    Client -->|Document file + language + content type| DocumentsAPI[Documents API]
+    DocumentsAPI -->|Asynchronous Parse job| DocumentAI[Sarvam Document AI Parse]
+    DocumentAI -->|Status and results| DocumentsAPI
+    DocumentsAPI -->|Extracted text| Client
+    Client -->|Review and edit extracted text| DocReview[Document preview]
+    DocReview -->|Reviewed text + planning preferences| API
     API --> Intent{Productivity request?}
     Intent -->|Yes| PlanAI[Sarvam 105B]
     Intent -->|No| Reply[Unsupported-request response]
@@ -72,9 +102,17 @@ flowchart LR
     Bulbul -->|MP3 chunk| Client
 ```
 
+## Create a plan from notes
+
+1. In the Agent panel, select **Create plan from notes** and upload a PDF, PNG, JPG/JPEG, TIFF, or DOCX file.
+2. Choose the document language and whether its content is printed, handwritten, or mixed, then select **Extract Notes**.
+3. Review and edit the extracted text. OCR can misread unclear handwriting, so correct the preview before continuing.
+4. Enter the goal, plan duration, hours available per day, and desired plan language. Hours are sent to the existing planner as minutes (for example, 2.5 hours becomes 150 minutes).
+5. Select **Generate Plan from Notes**. The saved plan and tasks appear in Saved Plans and the task dashboard. Use **Listen** when the plan language has a configured Bulbul speaker.
+
 ## Architecture and technology
 
-The React client owns the dashboard, agent conversation, microphone capture, API requests, and sequential audio playback. The Express server validates requests, coordinates AI services, and performs MongoDB operations through Mongoose. Sarvam credentials remain on the server.
+The React client owns the dashboard, agent conversation, microphone capture, document upload and review, API requests, and sequential audio playback. Express validates requests and coordinates Sarvam Document AI, Sarvam 105B, Saaras, and Bulbul services; Mongoose handles MongoDB operations. Sarvam credentials remain on the server.
 
 ```mermaid
 flowchart TB
@@ -89,14 +127,17 @@ flowchart TB
         Routes[API routes]
         Controllers[Controllers and validation]
         Services[Goal, Task, Plan and Sarvam services]
+        DocumentService[Document AI service]
         Routes --> Controllers --> Services
+        Routes --> Controllers --> DocumentService
     end
     subgraph External[Connected services]
-        Sarvam[105B, Saaras V4, Bulbul V4 Flash]
+        Sarvam[105B, Saaras V4, Bulbul V4 Flash, Vision]
         Mongo[(MongoDB)]
     end
     UI <-->|JSON and MP3| Routes
     Services <--> Sarvam
+    DocumentService <--> Sarvam
     Services <--> Mongo
 ```
 
@@ -126,7 +167,7 @@ momentum-productivity-agent/
 │       ├── hooks/                # Health, voice, focus timer, and plan audio
 │       ├── layouts/              # Dashboard shell and navigation
 │       ├── pages/                # Dashboard page
-│       ├── services/             # Backend API and voice upload clients
+│       ├── services/             # Backend API, voice, and document parsing clients
 │       ├── styles/               # Tailwind and global styles
 │       └── utils/                # Duration, language, health, and TTS helpers/tests
 ├── server/
@@ -138,7 +179,7 @@ momentum-productivity-agent/
 │       ├── db/                   # MongoDB connection and shutdown
 │       ├── middleware/           # Upload and API error handling
 │       ├── models/               # Goal, Plan, and Task Mongoose models
-│       ├── routes/               # Health, agent, goal, plan, and task routes
+│       ├── routes/               # Health, agent, document, goal, plan, and task routes
 │       ├── services/             # Persistence and Sarvam service integrations
 │       ├── utils/                # Validation and language/intent helpers
 │       └── server.js             # Startup and graceful shutdown
@@ -221,6 +262,13 @@ npm run build --prefix client
 npm test --prefix server
 ```
 
+Check backend syntax and whitespace as well:
+
+```powershell
+Get-ChildItem server/src -Recurse -Filter '*.js' | ForEach-Object { node --check $_.FullName }
+git diff --check
+```
+
 The regular suites use Node's built-in test runner. The MongoDB goal-deletion integration test is opt-in because it creates temporary database records. Set `RUN_MONGODB_INTEGRATION_TESTS=1` before running the server suite to enable it. On PowerShell:
 
 ```powershell
@@ -229,12 +277,14 @@ npm test --prefix server
 Remove-Item Env:\RUN_MONGODB_INTEGRATION_TESTS
 ```
 
-Recent local verification: frontend tests **4 passed**; frontend production build **passed**; default backend tests **7 passed** with the live database test skipped; the opt-in MongoDB integration suite **8 passed** against the configured database; backend syntax checks passed for **34 JavaScript files**; `git diff --check` passed. Long-plan chunk tests cover short text, sentence-boundary splitting, the 2,500-code-point cap, and unbroken Kannada Unicode text. These automated checks do not substitute for a manual browser, microphone, or real Sarvam audio audition.
+Latest automated verification: frontend tests **11 passed**; backend tests **15 passed and 1 skipped**; frontend production build **passed**; backend syntax checks passed for **42 JavaScript files**; and `git diff --check` **passed**. Frontend tests include document file validation, the document upload/status API, all 23 document and 11 plan language options, hours-to-minutes conversion, and long-plan TTS chunking. Backend Document AI tests use mocked Sarvam responses to check upload fields, job statuses, partial results, errors, and handing reviewed text to the existing planner. The skipped backend test is the opt-in live MongoDB goal-deletion integration test.
+
+A genuine one-page Sarvam Document AI smoke test during integration returned HTTP 201, reached `completed`, and returned results with HTTP 200. This is separate from the automated mocked tests. Modal scrolling and the complete document-to-plan journey still need browser verification; the automated test suite does not render the React modal or replace manual microphone and audio checks.
 
 ## What's Next?
 
-Momentum is still evolving. Planned improvements may include more personalized productivity guidance, better learning and project resource recommendations, additional language and voice experience improvements, and deployment and final user-experience polish. These are future work, not claims of completed functionality.
+Momentum is still evolving. Sarvam Voice Agents remain a planned upcoming integration. Other planned improvements may include more personalized productivity guidance, better learning and project resource recommendations, additional language and voice experience improvements, and deployment and final user-experience polish. These are future work, not claims of completed functionality.
 
 ## Acknowledgements
 
-Thanks to Sarvam AI for the models and APIs used for productivity planning, speech-to-text, and text-to-speech. Momentum is being developed for the Sarvam Year-End Hackathon 2026; this project does not imply official endorsement or partnership.
+Thanks to Sarvam AI for the models and APIs used for productivity planning, document understanding, speech-to-text, and text-to-speech. Momentum is being developed for the Sarvam Year-End Hackathon 2026; this project does not imply official endorsement or partnership.
