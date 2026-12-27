@@ -13,6 +13,7 @@ import {
 const MIN_MINUTES = 15;
 const MAX_DAILY_MINUTES = 720;
 const MAX_TOTAL_MINUTES = 20000;
+const MAX_REFERENCE_MATERIAL_CHARS = 12000;
 
 function hasValue(v) {
   return v !== undefined && v !== null && v !== '';
@@ -46,6 +47,22 @@ function validatePlanInput(body) {
       statusCode: 400,
       code: 'INVALID_INPUT',
     });
+  }
+  let referenceMaterial = null;
+  if (body.referenceMaterial !== undefined && body.referenceMaterial !== null) {
+    if (typeof body.referenceMaterial !== 'string' || !body.referenceMaterial.trim()) {
+      throw new AppError('Reference material must be non-empty text.', {
+        statusCode: 400,
+        code: 'INVALID_REFERENCE_MATERIAL',
+      });
+    }
+    referenceMaterial = body.referenceMaterial.trim();
+    if ([...referenceMaterial].length > MAX_REFERENCE_MATERIAL_CHARS) {
+      throw new AppError(
+        `Extracted material is longer than Momentum can safely plan from at once (${MAX_REFERENCE_MATERIAL_CHARS} characters). Review and shorten the material, then try again.`,
+        { statusCode: 413, code: 'REFERENCE_MATERIAL_TOO_LONG' },
+      );
+    }
   }
   const requestedDays = extractRequestedPlanDays(goal);
   if (requestedDays && requestedDays > 30) {
@@ -175,6 +192,7 @@ function validatePlanInput(body) {
   return {
     needsClarification: false,
     goal,
+    referenceMaterial,
     languageCode: normalizedLanguageCode,
     requestedDays,
     deadline,
@@ -234,6 +252,7 @@ export async function createAgentPlan(req, res, next) {
 
     const result = await generateExecutionPlan({
       goal: input.goal,
+      referenceMaterial: input.referenceMaterial,
       languageCode: input.languageCode,
       requestedDays: input.requestedDays,
       deadline: input.deadline,

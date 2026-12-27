@@ -10,7 +10,7 @@ export function notFoundHandler(req, res) {
 }
 
 // Express identifies error-handling middleware by its 4-parameter signature.
-export function errorHandler(err, _req, res, _next) {
+export function errorHandler(err, req, res, _next) {
   if (env.nodeEnv === 'development') {
     console.error('[api] request failed', {
       name: typeof err?.name === 'string' ? err.name : 'Error',
@@ -22,12 +22,22 @@ export function errorHandler(err, _req, res, _next) {
   if (err?.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({
       error: {
-        code: 'AUDIO_TOO_LARGE',
-        message: 'Audio recording is too large. Please try a shorter recording.',
+        code: err?.field === 'file' ? 'DOCUMENT_TOO_LARGE' : 'AUDIO_TOO_LARGE',
+        message: err?.field === 'file'
+          ? 'Documents must be 100 MiB or smaller.'
+          : 'Audio recording is too large. Please try a shorter recording.',
       },
     });
   }
   if (err?.code?.startsWith?.('LIMIT_')) {
+    if (req.originalUrl?.startsWith('/api/documents/')) {
+      return res.status(400).json({
+        error: {
+          code: 'INVALID_DOCUMENT_UPLOAD',
+          message: 'Upload one supported document using the file field.',
+        },
+      });
+    }
     return res.status(400).json({
       error: {
         code: 'INVALID_AUDIO_UPLOAD',
@@ -47,6 +57,9 @@ export function errorHandler(err, _req, res, _next) {
 
   const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
   const code = typeof err?.code === 'string' ? err.code : 'INTERNAL_ERROR';
+  if (Number.isInteger(err?.retryAfterSeconds) && err.retryAfterSeconds > 0) {
+    res.set('Retry-After', String(err.retryAfterSeconds));
+  }
   const message =
     statusCode < 500 || err?.name === 'AppError'
       ? err.message
@@ -56,6 +69,9 @@ export function errorHandler(err, _req, res, _next) {
     error: {
       code,
       message,
+      ...(Number.isInteger(err?.retryAfterSeconds) && err.retryAfterSeconds > 0
+        ? { retryAfterSeconds: err.retryAfterSeconds }
+        : {}),
     },
   });
 }

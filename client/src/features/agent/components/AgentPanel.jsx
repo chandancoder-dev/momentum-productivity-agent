@@ -8,6 +8,7 @@ import {
 import { useVoiceInput } from '../../../hooks/useVoiceInput.js';
 import { deletePlan, generateAgentPlan, getPlan, getPlans } from '../../../services/api.js';
 import { associatePlanLanguage, detectLanguageCode } from '../../../utils/planLanguage.js';
+import { DocumentPlanDialog } from './DocumentPlanDialog.jsx';
 import {
   INITIAL_AGENT_MESSAGES,
   SUGGESTED_PROMPTS,
@@ -35,6 +36,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
   const [deletingPlanId, setDeletingPlanId] = useState('');
   const [selectedSavedPlanId, setSelectedSavedPlanId] = useState('');
   const [plansNotice, setPlansNotice] = useState('');
+  const [isDocumentFlowOpen, setIsDocumentFlowOpen] = useState(false);
 
   const scrollContainerRef = useRef(null);
   const inputRef = useRef(null);
@@ -184,6 +186,26 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
     } finally {
       setDeletingPlanId('');
     }
+  };
+
+  const handleDocumentPlanCreated = (response) => {
+    const plan = associatePlanLanguage(response.plan);
+    const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setHasUserSentMessage(true);
+    setMessages((previous) => [
+      ...previous,
+      {
+        id: `document-plan-${Date.now()}`,
+        role: 'assistant',
+        isSample: false,
+        timestamp,
+        plan,
+        model: response?.meta?.model || 'sarvam-105b',
+      },
+    ]);
+    setSelectedSavedPlanId(plan._id || '');
+    setSavedPlans((previous) => [plan, ...previous.filter((item) => item._id !== plan._id)]);
+    onPlanSaved?.({ ...response, plan });
   };
 
   const handleSubmit = async () => {
@@ -408,14 +430,23 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
         >
           <div className="flex h-7 items-center justify-between gap-3">
             <h3 className="text-xs font-bold text-ink">Saved plans</h3>
-            <button
-              type="button"
-              onClick={loadSavedPlans}
-              disabled={isLoadingPlans || Boolean(deletingPlanId)}
-              className="shrink-0 text-[10px] font-semibold text-primary-deep disabled:opacity-50"
-            >
-              {isLoadingPlans ? 'Loading…' : 'Refresh'}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsDocumentFlowOpen(true)}
+                className="shrink-0 text-[10px] font-semibold text-primary-deep hover:underline"
+              >
+                Create plan from notes
+              </button>
+              <button
+                type="button"
+                onClick={loadSavedPlans}
+                disabled={isLoadingPlans || Boolean(deletingPlanId)}
+                className="shrink-0 text-[10px] font-semibold text-primary-deep disabled:opacity-50"
+              >
+                {isLoadingPlans ? 'Loading…' : 'Refresh'}
+              </button>
+            </div>
           </div>
           {plansError ? (
             <p className="truncate pb-1 text-[11px] text-[#a13b24]" role="alert" title={plansError}>
@@ -593,6 +624,12 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
           )}
         </div>
       </aside>
+      {isDocumentFlowOpen && (
+        <DocumentPlanDialog
+          onClose={() => setIsDocumentFlowOpen(false)}
+          onPlanCreated={handleDocumentPlanCreated}
+        />
+      )}
     </>
   );
 }

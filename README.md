@@ -39,6 +39,9 @@ Sarvam is the AI platform used for Momentum's planning and voice features.
 | Sarvam 105B | `sarvam-105b` | Interprets a productivity goal and returns a validated structured plan. Prompts require plan fields and tasks in the selected response language. |
 | Saaras | `saaras:v4` | Transcribes uploaded voice recordings and returns transcript language metadata for the agent flow. |
 | Bulbul | `bulbul:v4-flash` | Converts plan text to MP3 speech. Configured English and Kannada speakers are `ishita_enhi_companion` and `chaitra_kn_conversation`. |
+| Sarvam Vision through Document AI | Parse API default (`sarvam-vision-v1`) | Extracts printed and handwritten material from uploaded documents for user-reviewed document-to-plan workflows. |
+
+The document workflow accepts PDF, PNG, JPG/JPEG, TIFF, and DOCX files, up to 100 MiB and 20 pages where page count can be determined before submission. Users choose a supported Sarvam Document AI language, select printed, handwritten, or mixed content, then review and edit extracted text before asking Sarvam 105B to create and save a plan. Original documents are held in backend memory for submission and are not saved as application records. OCR text is treated as untrusted reference material. Sarvam Voice Agents remain a separate planned Day 4 integration and are not implemented features.
 
 The API key is kept on the backend. The frontend requests speech from Momentum's API and does not call Sarvam with a secret.
 
@@ -102,7 +105,7 @@ flowchart TB
 | Frontend | React 19, Vite, Tailwind CSS 4 |
 | Backend | Node.js, Express 5 |
 | Database | MongoDB, Mongoose 9 |
-| AI and speech | Sarvam 105B, Saaras V4, Bulbul V4 Flash |
+| AI and speech | Sarvam 105B, Sarvam Vision Document AI, Saaras V4, Bulbul V4 Flash |
 | Development | npm, Git, GitHub, Node's built-in test runner |
 
 ## Repository structure
@@ -197,6 +200,8 @@ All routes are mounted under `/api`.
 | Agent | `POST /api/agent/plan` | Classifies a request and generates/persists a productivity plan when supported. |
 | Voice transcription | `POST /api/agent/transcribe` | Accepts multipart audio in the `audio` field and returns transcript/language metadata. |
 | Text to speech | `POST /api/agent/tts` | Accepts `text` and `languageCode`; returns MP3 bytes. Each request is limited to 2,500 Unicode characters. |
+| Document parse | `POST /api/documents/parse` | Accepts multipart `file`, `language`, and `contentType`; returns an asynchronous job ID. |
+| Document parse | `GET /api/documents/parse/:jobId` | Returns parse status/progress or extracted text; partial results include a warning. |
 | Plans | `GET /api/plans` | Lists saved plans, newest first. |
 | Plans | `GET /api/plans/:id` | Retrieves a plan with its associated Goal and Tasks. |
 | Plans | `DELETE /api/plans/:id` | Deletes a saved plan and its associated tasks; removes its Goal when no other Plan references it. |
