@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyAgentIntent } from './agentIntent.js';
+import { extractRequestedPlanDays } from './duration.js';
 
 test('accepts clear English productivity planning requests', () => {
   for (const text of [
@@ -11,6 +12,14 @@ test('accepts clear English productivity planning requests', () => {
   ]) {
     assert.equal(classifyAgentIntent(text).intent, 'productivity-plan');
   }
+});
+
+test('classifies a preserved goal with a replacement duration as a plan request', () => {
+  const goal =
+    'Create a Python AI internship preparation roadmap covering Python fundamentals, machine learning, APIs, and project work. Create an exactly 6-day plan for this goal.';
+
+  assert.equal(classifyAgentIntent(goal).intent, 'productivity-plan');
+  assert.equal(extractRequestedPlanDays(goal), 6);
 });
 
 test('recognizes common finish and delivery goals as productivity plans', () => {
