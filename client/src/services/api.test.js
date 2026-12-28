@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { apiRequest, getGoals, getPlans, getTasks } from './api.js';
+import { apiRequest, getGoals, getPlans, getTasks, getVoiceAgentConfig } from './api.js';
 
 const originalFetch = globalThis.fetch;
 let requests = [];
@@ -45,4 +45,16 @@ test('Vite proxy connection failures produce an actionable backend message', asy
     assert.equal(error.code, 'BACKEND_UNAVAILABLE');
     return true;
   });
+});
+
+test('loads only the server-approved Voice Agents identifiers', async () => {
+  requests = [];
+  globalThis.__apiResponse = () => new Response(JSON.stringify({
+    config: { org_id: 'org', workspace_id: 'workspace', app_id: 'app' },
+  }));
+
+  const config = await getVoiceAgentConfig();
+
+  assert.deepEqual(config, { org_id: 'org', workspace_id: 'workspace', app_id: 'app' });
+  assert.equal(new URL(requests[0].url).pathname, '/api/agent/voice/config');
 });

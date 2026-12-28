@@ -10,6 +10,7 @@ import { deletePlan, generateAgentPlan, getPlan, getPlans } from '../../../servi
 import { associatePlanLanguage, detectLanguageCode } from '../../../utils/planLanguage.js';
 import { buildPlanLengthFollowUpGoal } from '../../../utils/planLengthFollowUp.js';
 import { DocumentPlanDialog } from './DocumentPlanDialog.jsx';
+import { LiveVoicePanel } from './LiveVoicePanel.jsx';
 import {
   INITIAL_AGENT_MESSAGES,
   SUGGESTED_PROMPTS,
@@ -29,6 +30,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
   const [timeScope, setTimeScope] = useState('daily'); // 'daily' | 'total'
   const [pendingClarification, setPendingClarification] = useState(null);
   const [pendingPlanLength, setPendingPlanLength] = useState(null);
+  const [agentMode, setAgentMode] = useState('text');
   const [showPlanOptions, setShowPlanOptions] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [savedPlans, setSavedPlans] = useState([]);
@@ -117,6 +119,20 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
     setDraftLanguageCode(null);
     setRequiresLanguageChoice(false);
     inputRef.current?.focus();
+  };
+
+  const handleSelectAgentMode = (mode) => {
+    if (mode === 'voice') {
+      if (voice.status === 'stopped' || voice.status === 'transcribing') return;
+      if (voice.status === 'recording') voice.cancelRecording();
+      if (voice.status === 'ready' || voice.status === 'error') voice.resetVoiceState();
+    }
+    setAgentMode(mode);
+  };
+
+  const handleCloseAgent = () => {
+    setAgentMode('text');
+    onClose();
   };
 
   const handleOpenSavedPlan = async (planId) => {
@@ -411,7 +427,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
       {isOpen && (
         <div
           className="fixed inset-0 z-40 bg-ink/30 backdrop-blur-[1px] xl:hidden"
-          onClick={onClose}
+          onClick={handleCloseAgent}
           aria-hidden="true"
         />
       )}
@@ -445,12 +461,38 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseAgent}
             aria-label="Close Momentum AI panel"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-mint-soft hover:text-ink xl:hidden"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Agent conversation mode"
+          className="flex shrink-0 gap-1 border-b border-border-subtle bg-surface px-3 pt-2"
+        >
+          {[
+            { id: 'text', label: 'Text Chat' },
+            { id: 'voice', label: 'Live Voice' },
+          ].map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              role="tab"
+              aria-selected={agentMode === mode.id}
+              onClick={() => handleSelectAgentMode(mode.id)}
+              className={`rounded-t-lg border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                agentMode === mode.id
+                  ? 'border-primary text-primary-deep'
+                  : 'border-transparent text-ink-muted hover:text-ink'
+              }`}
+            >
+              {mode.label}
+            </button>
+          ))}
         </div>
 
         <section
@@ -537,6 +579,8 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
           )}
         </section>
 
+        {agentMode === 'text' && (
+          <>
         {/* Conversation history uses the remaining panel height and scrolls independently. */}
         <div
           ref={scrollContainerRef}
@@ -652,6 +696,9 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
             </div>
           )}
         </div>
+          </>
+        )}
+        {agentMode === 'voice' && <LiveVoicePanel />}
       </aside>
       {isDocumentFlowOpen && (
         <DocumentPlanDialog

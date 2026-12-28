@@ -21,4 +21,8 @@ export const env = {
     process.env.SARVAM_TTS_EN_SPEAKER?.trim() || 'ishita_enhi_companion',
   sarvamTtsKannadaSpeaker:
     process.env.SARVAM_TTS_KN_SPEAKER?.trim() || 'chaitra_kn_conversation',
+  sarvamVoiceAgentApiKey: process.env.SARVAM_VOICE_AGENT_API_KEY?.trim() || '',
+  sarvamVoiceAgentOrgId: process.env.SARVAM_VOICE_AGENT_ORG_ID?.trim() || '',
+  sarvamVoiceAgentWorkspaceId: process.env.SARVAM_VOICE_AGENT_WORKSPACE_ID?.trim() || '',
+  sarvamVoiceAgentAppId: process.env.SARVAM_VOICE_AGENT_APP_ID?.trim() || '',
 };

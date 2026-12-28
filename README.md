@@ -24,6 +24,7 @@ Momentum accepts a goal through text or voice and uses Sarvam 105B to produce a 
 - Document-to-plan preferences for goal, plan duration in days, available hours per day, and output language. Study time supports 0.5-hour increments from 0.5 to 24 hours and is converted to minutes for the existing planner API.
 - English and Kannada plan generation in the regular Agent flow; native Kannada and supported romanized Kannada detection. The document-to-plan flow also supports the 11 output languages listed below.
 - Microphone input transcribed through Saaras V4; the transcript can be edited before sending.
+- Real-time speech-to-speech conversations with a deployed Sarvam Voice Agent, including language selection, live transcripts, microphone mute, and session cleanup.
 - Bulbul V4 Flash speech output with configured English and Kannada voices. Other supported plan languages remain available as text until a speaker is configured in Momentum.
 - Explicit Listen, Pause, Resume, Stop, and Replay controls; audio does not autoplay.
 - Long-plan speech split into sequential chunks of at most 2,500 Unicode characters per Sarvam request.
@@ -36,7 +37,7 @@ Momentum accepts a goal through text or voice and uses Sarvam 105B to produce a 
 
 ## Sarvam integrations
 
-Sarvam powers Momentum's planning, speech, and document-understanding features.
+Sarvam powers Momentum's planning, speech, document-understanding, and live voice features.
 
 | Product | Model in this implementation | Role |
 | --- | --- | --- |
@@ -44,10 +45,17 @@ Sarvam powers Momentum's planning, speech, and document-understanding features.
 | Saaras | `saaras:v4` | Transcribes uploaded voice recordings and returns transcript language metadata for the agent flow. |
 | Bulbul | `bulbul:v4-flash` | Converts plan text to MP3 speech. Configured English and Kannada speakers are `ishita_enhi_companion` and `chaitra_kn_conversation`. |
 | Sarvam Vision through Document AI Parse | `sarvam-vision-v1` (Parse API default) | Sarvam Vision is the document-understanding model; Document AI Parse is the asynchronous API workflow Momentum uses to extract text and reading order from uploaded material. |
+| Sarvam Voice Agents (Samvaad) | Deployed Voice Agent app | Provides live speech-to-speech sessions through Sarvam's browser SDK. The agent's prompt, greeting, enabled languages, and voices are configured in Sarvam. |
 
-The document workflow accepts PDF, PNG, JPG/JPEG, TIFF, and DOCX files, up to 100 MiB and 20 pages where page count can be determined before submission. Users select a document language and printed, handwritten, or mixed content type, then review and edit extracted text before asking Sarvam 105B to create and save a plan. Original files are held in backend memory for submission and are not saved as Momentum application records. Extracted OCR is treated as untrusted reference material. Sarvam Voice Agents remain a separate planned Day 4 integration, not a completed feature.
+The document workflow accepts PDF, PNG, JPG/JPEG, TIFF, and DOCX files, up to 100 MiB and 20 pages where page count can be determined before submission. Users select a document language and printed, handwritten, or mixed content type, then review and edit extracted text before asking Sarvam 105B to create and save a plan. Original files are held in backend memory for submission and are not saved as Momentum application records. Extracted OCR is treated as untrusted reference material.
 
-The Sarvam API key stays on the backend. The frontend calls Momentum's API and does not receive Sarvam credentials.
+Sarvam API keys stay on the backend. For live voice, the backend uses the dedicated `SARVAM_VOICE_AGENT_API_KEY` to request short-lived signed session URLs and returns only the URL and session reference to the browser. The browser SDK connects to Sarvam over a secure WebSocket; it never receives either API key. Live voice conversations are not saved as Momentum plans. Sarvam supports API tools/webhooks, but this integration does not configure plan-creation tools; Momentum currently has no user-bound identity/ownership model for safely authorizing plan writes from a live session.
+
+### Configure live voice
+
+Create and deploy a Sarvam Voice Agent app, configure its personality and greeting, enable the languages and voices available to that agent, and set `SARVAM_VOICE_AGENT_API_KEY`, `SARVAM_VOICE_AGENT_ORG_ID`, `SARVAM_VOICE_AGENT_WORKSPACE_ID`, and `SARVAM_VOICE_AGENT_APP_ID` in the server's ignored `server/.env`. The three app identifiers are returned to the browser, but neither API key is. The Live Voice tab displays an actionable configuration error if the dedicated key or any identifier is missing.
+
+The starting-language selector reflects the browser SDK's currently supported list: English, Kannada, Hindi, Bengali, Gujarati, Marathi, Tamil, Telugu, Malayalam, Punjabi, and Odia. The agent must also be configured for the selected language. Voice selection is controlled by the deployed Sarvam agent, not by Momentum's Bulbul speaker settings; do not assume that a Bulbul voice is enabled for Voice Agents without checking the Sarvam app configuration.
 
 ### Document extraction languages
 
@@ -112,15 +120,17 @@ flowchart LR
 
 ## Architecture and technology
 
-The React client owns the dashboard, agent conversation, microphone capture, document upload and review, API requests, and sequential audio playback. Express validates requests and coordinates Sarvam Document AI, Sarvam 105B, Saaras, and Bulbul services; Mongoose handles MongoDB operations. Sarvam credentials remain on the server.
+The React client owns the dashboard, agent conversation, microphone capture, live voice SDK session, document upload and review, API requests, and sequential audio playback. Express validates requests and coordinates Sarvam Document AI, Sarvam 105B, Saaras, and Bulbul services; it also proxies Voice Agents session URL requests without exposing the API key. Mongoose handles MongoDB operations.
 
 ```mermaid
 flowchart TB
     subgraph Browser[Browser]
         UI[React dashboard and Agent panel]
         Voice[Microphone and transcript editing]
+        LiveVoice[Live speech and transcript]
         Audio[Chunked MP3 playback controls]
         UI --- Voice
+        UI --- LiveVoice
         UI --- Audio
     end
     subgraph Backend[Node.js and Express]
@@ -133,9 +143,13 @@ flowchart TB
     end
     subgraph External[Connected services]
         Sarvam[105B, Saaras V4, Bulbul V4 Flash, Vision]
+        VoiceAgent[Sarvam Voice Agents]
         Mongo[(MongoDB)]
     end
     UI <-->|JSON and MP3| Routes
+    LiveVoice -->|Signed URL request| Routes
+    LiveVoice <-->|Secure live audio WebSocket| VoiceAgent
+    Routes -->|Server-side API key| VoiceAgent
     Services <--> Sarvam
     DocumentService <--> Sarvam
     Services <--> Mongo
@@ -146,7 +160,7 @@ flowchart TB
 | Frontend | React 19, Vite, Tailwind CSS 4 |
 | Backend | Node.js, Express 5 |
 | Database | MongoDB, Mongoose 9 |
-| AI and speech | Sarvam 105B, Sarvam Vision Document AI, Saaras V4, Bulbul V4 Flash |
+| AI and speech | Sarvam 105B, Sarvam Vision Document AI, Saaras V4, Bulbul V4 Flash, Sarvam Voice Agents browser SDK |
 | Development | npm, Git, GitHub, Node's built-in test runner |
 
 ## Repository structure
@@ -192,6 +206,7 @@ momentum-productivity-agent/
 - Node.js **20.19 or later** and npm (the installed Mongoose version requires Node.js 20.19+).
 - A MongoDB deployment, such as MongoDB Atlas, with a database user and network access configured for the backend.
 - A Sarvam API key with access to the models used by the project.
+- A deployed Sarvam Voice Agent app and its server-side API key and organization/workspace/app identifiers to use live voice.
 
 ### Install
 
@@ -202,7 +217,7 @@ npm install --prefix server
 npm install --prefix client
 ```
 
-Copy `server/.env.example` to `server/.env`, then set a private MongoDB connection string and Sarvam API key. Keep actual `.env` files out of Git. The root `.gitignore` excludes `.env` files while allowing the example templates. The checked-in `client/.env.example` contains the local API base URL; the frontend must never contain Sarvam or MongoDB credentials.
+Copy `server/.env.example` to `server/.env`, then set a private MongoDB connection string and the credentials for the Sarvam services you use. Live voice requires the deployed Voice Agent identifiers and separate Voice Agents API key described above. Keep actual `.env` files out of Git. The root `.gitignore` excludes `.env` files while allowing the example templates. The checked-in `client/.env.example` contains the local API base URL; the frontend must never contain Sarvam or MongoDB credentials.
 
 Run these commands in separate terminals:
 
@@ -223,12 +238,16 @@ Use the names in the checked-in templates; put real values only in ignored local
 | `NODE_ENV` | Server | Runtime mode; defaults to development. |
 | `CLIENT_ORIGIN` | Server | Allowed frontend origin or comma-separated origins. |
 | `MONGODB_URI` | Server | MongoDB connection string; required for database operations. |
-| `SARVAM_API_KEY` | Server | Private Sarvam credential shared by planning and speech services. |
+| `SARVAM_API_KEY` | Server | Private Sarvam credential for planning, speech, and Document AI. |
 | `SARVAM_MODEL_ID` | Server | Planning model; defaults to `sarvam-105b`. |
 | `SARVAM_STT_MODEL_ID` | Server | Speech-to-text model; defaults to `saaras:v4`. |
 | `SARVAM_TIMEOUT_MS` | Server | Configured planning and transcription request timeout. |
 | `SARVAM_TTS_EN_SPEAKER` | Server | Bulbul English speaker; defaults to `ishita_enhi_companion`. |
 | `SARVAM_TTS_KN_SPEAKER` | Server | Bulbul Kannada speaker; defaults to `chaitra_kn_conversation`. |
+| `SARVAM_VOICE_AGENT_API_KEY` | Server | Dedicated private Voice Agents key used only by the backend proxy. |
+| `SARVAM_VOICE_AGENT_ORG_ID` | Server | Organization identifier for the configured deployed Voice Agent app. |
+| `SARVAM_VOICE_AGENT_WORKSPACE_ID` | Server | Workspace identifier for the configured deployed Voice Agent app. |
+| `SARVAM_VOICE_AGENT_APP_ID` | Server | Deployed Voice Agent app identifier. |
 | `VITE_API_BASE_URL` | Client | Momentum API base URL; not a credential. |
 
 ## API overview
@@ -241,6 +260,8 @@ All routes are mounted under `/api`.
 | Agent | `POST /api/agent/plan` | Classifies a request and generates/persists a productivity plan when supported. |
 | Voice transcription | `POST /api/agent/transcribe` | Accepts multipart audio in the `audio` field and returns transcript/language metadata. |
 | Text to speech | `POST /api/agent/tts` | Accepts `text` and `languageCode`; returns MP3 bytes. Each request is limited to 2,500 Unicode characters. |
+| Live voice | `GET /api/agent/voice/config` | Returns the configured public organization, workspace, and app identifiers, or a not-configured response. |
+| Live voice | `GET /api/agent/voice/orgs/:orgId/workspaces/:workspaceId/apps/:appId/url?interaction_type=call` | Server-side request for a short-lived signed Sarvam session URL, limited to 10 attempts per client IP per minute. |
 | Document parse | `POST /api/documents/parse` | Accepts multipart `file`, `language`, and `contentType`; returns an asynchronous job ID. |
 | Document parse | `GET /api/documents/parse/:jobId` | Returns parse status/progress or extracted text; partial results include a warning. |
 | Plans | `GET /api/plans` | Lists saved plans, newest first. |
@@ -277,14 +298,14 @@ npm test --prefix server
 Remove-Item Env:\RUN_MONGODB_INTEGRATION_TESTS
 ```
 
-Latest automated verification: frontend tests **16 passed**; backend tests **17 passed and 1 skipped**; frontend production build **passed**; syntax checks for changed JavaScript files and `git diff --check` **passed**. Frontend tests include document file validation, the document upload/status API, all 23 document and 11 plan language options, hours-to-minutes conversion, long-plan TTS chunking, and plan-length follow-up continuity. Backend tests include intent classification for preserved goals and six-day follow-ups. The skipped backend test is the opt-in live MongoDB goal-deletion integration test.
+Latest automated verification: frontend tests **21 passed**; backend tests **24 passed and 1 skipped**; frontend production build **passed**; server JavaScript syntax checks and `git diff --check` **passed**. Frontend tests include document upload/status, plan-length follow-up continuity, Voice Agents configuration/error handling, and signed-URL log filtering. Backend tests include preserved-goal intent classification, the signed-session proxy, and per-IP rate limiting. The skipped backend test is the opt-in live MongoDB goal-deletion integration test.
 
-A genuine one-page Sarvam Document AI smoke test during integration returned HTTP 201, reached `completed`, and returned results with HTTP 200. This is separate from the automated mocked tests. Modal scrolling and the complete document-to-plan journey still need browser verification; the automated test suite does not render the React modal or replace manual microphone and audio checks.
+A genuine one-page Sarvam Document AI smoke test during integration returned HTTP 201, reached `completed`, and returned results with HTTP 200. This is separate from the automated mocked tests. No genuine live Voice Agents session was verified because it requires a deployed Samvaad app and valid server-side configuration. The automated test suite does not render the React panels or replace manual browser, microphone, and audio checks.
 
 ## What's Next?
 
-Momentum is still evolving. Sarvam Voice Agents remain a planned upcoming integration. Other planned improvements may include more personalized productivity guidance, better learning and project resource recommendations, additional language and voice experience improvements, and deployment and final user-experience polish. These are future work, not claims of completed functionality.
+Momentum is still evolving. Live voice plan creation through Sarvam API tools/webhooks is not configured; other planned improvements may include more personalized productivity guidance, better learning and project resource recommendations, additional language and voice experience improvements, and deployment and final user-experience polish. These are future work, not claims of completed functionality.
 
 ## Acknowledgements
 
-Thanks to Sarvam AI for the models and APIs used for productivity planning, document understanding, speech-to-text, and text-to-speech. Momentum is being developed for the Sarvam Year-End Hackathon 2026; this project does not imply official endorsement or partnership.
+Thanks to Sarvam AI for the models and APIs used for productivity planning, document understanding, speech-to-text, text-to-speech, and Voice Agents. Momentum is being developed for the Sarvam Year-End Hackathon 2026; this project does not imply official endorsement or partnership.

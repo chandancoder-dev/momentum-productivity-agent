@@ -270,6 +270,14 @@ export async function getPlans(options = {}) {
   return response.plans || [];
 }
 
+export async function getVoiceAgentConfig(options = {}) {
+  const response = await apiRequest('/api/agent/voice/config', {
+    timeoutMs: 15000,
+    ...options,
+  });
+  return response.config;
+}
+
 export function submitDocumentParse({ file, language, contentType }, options = {}) {
   const formData = new FormData();
   formData.append('file', file, file.name);
