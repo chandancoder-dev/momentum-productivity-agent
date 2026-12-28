@@ -8,6 +8,7 @@ import {
 import { useVoiceInput } from '../../../hooks/useVoiceInput.js';
 import { deletePlan, generateAgentPlan, getPlan, getPlans } from '../../../services/api.js';
 import { associatePlanLanguage, detectLanguageCode } from '../../../utils/planLanguage.js';
+import { buildPlanLengthFollowUpGoal } from '../../../utils/planLengthFollowUp.js';
 import { DocumentPlanDialog } from './DocumentPlanDialog.jsx';
 import {
   INITIAL_AGENT_MESSAGES,
@@ -27,6 +28,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
   const [availableTime, setAvailableTime] = useState('');
   const [timeScope, setTimeScope] = useState('daily'); // 'daily' | 'total'
   const [pendingClarification, setPendingClarification] = useState(null);
+  const [pendingPlanLength, setPendingPlanLength] = useState(null);
   const [showPlanOptions, setShowPlanOptions] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [savedPlans, setSavedPlans] = useState([]);
@@ -212,7 +214,10 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
     const trimmedGoal = draft.trim();
     if (!trimmedGoal || isGenerating) return;
     const detectedLanguageCode =
-      draftLanguageCode || detectLanguageCode(trimmedGoal) || pendingClarification?.languageCode;
+      draftLanguageCode ||
+      detectLanguageCode(trimmedGoal) ||
+      pendingClarification?.languageCode ||
+      pendingPlanLength?.languageCode;
     if (!detectedLanguageCode) {
       setRequiresLanguageChoice(true);
       return;
@@ -242,6 +247,9 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
       voice.resetVoiceState();
     }
 
+    let submittedGoal = trimmedGoal;
+    let submittedLanguageCode = detectedLanguageCode;
+
     try {
       let requestGoal = trimmedGoal;
       let requestLanguageCode = detectedLanguageCode;
@@ -269,6 +277,19 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
           setPendingClarification(null);
         }
       }
+
+      if (pendingPlanLength) {
+        const continuedGoal = buildPlanLengthFollowUpGoal(pendingPlanLength.goal, trimmedGoal);
+        if (continuedGoal) {
+          requestGoal = continuedGoal;
+          requestLanguageCode = pendingPlanLength.languageCode || requestLanguageCode;
+        } else {
+          setPendingPlanLength(null);
+        }
+      }
+
+      submittedGoal = requestGoal;
+      submittedLanguageCode = requestLanguageCode;
 
       if (requestDaily === undefined && requestTotal === undefined && availableTime.trim()) {
         if (timeScope === 'total') {
@@ -311,6 +332,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
 
       if (response?.supported === false && typeof response.message === 'string') {
         setPendingClarification(null);
+        setPendingPlanLength(null);
         setMessages((prev) => [
           ...prev,
           {
@@ -333,6 +355,7 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
       }
 
       setPendingClarification(null);
+      setPendingPlanLength(null);
 
       const replyTimestamp = new Date().toLocaleTimeString([], {
         hour: '2-digit',
@@ -354,6 +377,12 @@ export function AgentPanel({ isOpen, onClose, focusTrigger, onPlanSaved, onPlanD
       setSavedPlans((previous) => [plan, ...previous.filter((item) => item._id !== plan._id)]);
       onPlanSaved?.({ ...response, plan });
     } catch (error) {
+      if (error?.code === 'INVALID_PLAN_LENGTH') {
+        setPendingPlanLength({
+          goal: submittedGoal,
+          languageCode: submittedLanguageCode,
+        });
+      }
       setMessages((prev) => [
         ...prev,
         {

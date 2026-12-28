@@ -277,7 +277,7 @@ npm test --prefix server
 Remove-Item Env:\RUN_MONGODB_INTEGRATION_TESTS
 ```
 
-Latest automated verification: frontend tests **11 passed**; backend tests **15 passed and 1 skipped**; frontend production build **passed**; backend syntax checks passed for **42 JavaScript files**; and `git diff --check` **passed**. Frontend tests include document file validation, the document upload/status API, all 23 document and 11 plan language options, hours-to-minutes conversion, and long-plan TTS chunking. Backend Document AI tests use mocked Sarvam responses to check upload fields, job statuses, partial results, errors, and handing reviewed text to the existing planner. The skipped backend test is the opt-in live MongoDB goal-deletion integration test.
+Latest automated verification: frontend tests **16 passed**; backend tests **17 passed and 1 skipped**; frontend production build **passed**; syntax checks for changed JavaScript files and `git diff --check` **passed**. Frontend tests include document file validation, the document upload/status API, all 23 document and 11 plan language options, hours-to-minutes conversion, long-plan TTS chunking, and plan-length follow-up continuity. Backend tests include intent classification for preserved goals and six-day follow-ups. The skipped backend test is the opt-in live MongoDB goal-deletion integration test.
 
 A genuine one-page Sarvam Document AI smoke test during integration returned HTTP 201, reached `completed`, and returned results with HTTP 200. This is separate from the automated mocked tests. Modal scrolling and the complete document-to-plan journey still need browser verification; the automated test suite does not render the React modal or replace manual microphone and audio checks.
 

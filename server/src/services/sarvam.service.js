@@ -56,6 +56,7 @@ STRICT RULES:
 - Return ONLY the raw JSON object. No markdown fences, no commentary, no trailing blank lines.
 - NEVER leave "goalSummary", "planTitle", "nextAction", "encouragement", task "title", or task "description" empty or as placeholders ("...", "Task 1", "Description of Task 1").
 - If the user's goal is broad (e.g. "Help me plan my goal."), generate a practical 3 to 5 day goal-planning starter plan that walks them through clarifying the goal, choosing milestones, scheduling deep-work blocks, and executing step 1.
+- Preserve every subject, topic, and requirement explicitly named in the user's goal. A changed plan duration must not broaden or replace the original goal.
 - If the request names a plan length in days, return exactly one concrete task for each requested day, numbered consecutively from day 1. Otherwise create between 3 and 7 tasks.
 - "priority" must be exactly "high", "medium", or "low".
 - "estimatedMinutes" must be an integer between 15 and 240.
