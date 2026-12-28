@@ -7,11 +7,17 @@ import {
   listTasks,
   updateTask,
 } from '../controllers/task.controller.js';
+import { requireDatabase } from '../middleware/requireDatabase.js';
 
 const router = Router();
 
-router.route('/').get(listTasks).post(createTask);
-router.patch('/:id/complete', completeTask);
-router.route('/:id').get(getTask).patch(updateTask).delete(deleteTask);
+router.route('/')
+  .get(requireDatabase, listTasks)
+  .post(requireDatabase, createTask);
+router.patch('/:id/complete', requireDatabase, completeTask);
+router.route('/:id')
+  .get(requireDatabase, getTask)
+  .patch(requireDatabase, updateTask)
+  .delete(requireDatabase, deleteTask);
 
 export default router;

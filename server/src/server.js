@@ -3,7 +3,11 @@ import { env } from './config/env.js';
 import { closeDatabase, connectDatabase } from './db/connection.js';
 
 const server = await (async () => {
-  await connectDatabase();
+  try {
+    await connectDatabase();
+  } catch {
+    console.warn('MongoDB is unavailable at startup; database-backed requests will retry on demand.');
+  }
   return app.listen(env.port, () => {
     console.log(`Momentum API listening on http://localhost:${env.port} (${env.nodeEnv})`);
   });
