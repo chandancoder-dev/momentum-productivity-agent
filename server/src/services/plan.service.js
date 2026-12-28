@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Goal } from '../models/Goal.js';
 import { Plan } from '../models/Plan.js';
 import { Task } from '../models/Task.js';
+import { connectDatabase } from '../db/connection.js';
 import { AppError } from '../utils/appError.js';
 import { detectLanguageCode, isSupportedLanguageCode } from '../utils/language.js';
 
@@ -179,7 +180,9 @@ async function persistWithCompensation(planData, result, idempotencyKey) {
 }
 
 export async function persistGeneratedPlan(result, { idempotencyKey: rawKey } = {}) {
-  if (mongoose.connection.readyState !== 1) {
+  try {
+    await connectDatabase();
+  } catch {
     throw new AppError('The database is temporarily unavailable. Your plan was not saved; please try again shortly.', {
       statusCode: 503,
       code: 'DATABASE_UNAVAILABLE',
